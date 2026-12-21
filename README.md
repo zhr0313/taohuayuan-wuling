@@ -4,7 +4,28 @@
 
 [下载离线体验包](https://github.com/zhr0313/taohuayuan-wuling/releases/download/v1.0.0/wuling-spring-offline.zip) · [全篇实机走读](https://github.com/zhr0313/taohuayuan-wuling/releases/download/v1.0.0/wuling-spring-walkthrough-1080p.mp4) · [全篇纯画面](https://github.com/zhr0313/taohuayuan-wuling/releases/download/v1.0.0/wuling-spring-cinematic-1080p.mp4) · [全部附件和校验值](https://github.com/zhr0313/taohuayuan-wuling/releases/tag/v1.0.0)
 
-![复行数十步，豁然开朗。取自全篇实录的出洞画面。](assets/valley-preview.jpg)
+![穿过狭窄的山洞，白鹭掠过桃树，村舍与远山渐次展开](previews/valley-reveal.gif)
+
+| 忽逢桃花林 | 桥上相逢 |
+| :---: | :---: |
+| ![小舟转过山弯，两岸桃花迎面而来](previews/peach-bend.gif) | ![走近木桥，与村民迎面相逢](previews/bridge-meeting.gif) |
+
+| 村老作揖 | 处处志之 |
+| :---: | :---: |
+| ![村老抬手作揖，迎接远客](previews/village-welcome.gif) | ![离村时，在树干上刻下一条小鱼](previews/tree-mark.gif) |
+
+<details>
+<summary>再看四幕　鸡犬相闻 · 村中家宴 · 寻向所志 · 雾中迷路</summary>
+
+| 鸡犬相闻 | 村中家宴 |
+| :---: | :---: |
+| ![村里的鸡犬在屋舍旁活动](previews/village-life.gif) | ![随村人入席，看桌上的酒食](previews/family-table.gif) |
+
+| 寻向所志 | 遂迷，不复得路 |
+| :---: | :---: |
+| ![沿溪折返，找到树上熟悉的鱼形刻痕](previews/find-mark.gif) | ![水雾笼罩归途，再也找不到来时的路](previews/lost-in-mist.gif) |
+
+</details>
 
 ## 亲自走一遍
 
