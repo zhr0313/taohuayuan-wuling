@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.dat binary
+*.jpg binary
+*.z binary
+*.mp3 binary
+*.ogg binary
+*.blend binary
+*.amc -text
+*.asf -text

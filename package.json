@@ -1,0 +1,20 @@
+{
+  "name": "taohuayuan-wuling",
+  "version": "1.0.0",
+  "private": true,
+  "description": "桃花源记 · 武陵春 — 第一人称三维走读",
+  "scripts": {
+    "build": "python3 -B build.py game",
+    "package": "npm run build && python3 -B package.py",
+    "test": "python3 -B check.py",
+    "walk": "node recording/journey.cjs",
+    "record": "node recording/walkthrough.cjs"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0"
+  }
+}
