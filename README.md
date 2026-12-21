@@ -1,5 +1,7 @@
 # 桃花源记 · 武陵春
 
+**AI+教育探索 6.3 astra**
+
 沿着清晨的山溪划船，留意第一片漂过来的桃花。穿过山洞、进村赴宴，回程时在树干上刻下自己的记号。等你再次逆流而上，还能认出原来的路吗？
 
 [下载离线体验包](https://github.com/zhr0313/taohuayuan-wuling/releases/download/v1.0.0/wuling-spring-offline.zip) · [全篇实机走读](https://github.com/zhr0313/taohuayuan-wuling/releases/download/v1.0.0/wuling-spring-walkthrough-1080p.mp4) · [全篇纯画面](https://github.com/zhr0313/taohuayuan-wuling/releases/download/v1.0.0/wuling-spring-cinematic-1080p.mp4) · [全部附件和校验值](https://github.com/zhr0313/taohuayuan-wuling/releases/tag/v1.0.0)
