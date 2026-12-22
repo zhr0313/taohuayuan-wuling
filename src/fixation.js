@@ -67,6 +67,12 @@ export function lookAtGuest(spec,origin,ex){
    if(id===3&&stage.scene===12)high+=.096*S(0,.39,sec)*(1-S(.789,1.37,sec))
    if(id===17)high+=.069*moving*(1-S(.15,.752,weight))
    if(id===0&&stage.scene===11&&stage.escort)target+=.087*stage.action.glance
+   const words=stage.action?.words
+   if(words){
+     // Once the head catches up the iris is nearly centred in its socket.
+     target+=.792*words.eyeX
+     high+=.782*words.eyeY
+   }
    let goal=clamp(-.372,.372,target),pitch=clamp(-.304,.322,high)
    const dtOK=clamp(.0,.124,dt)
    let deltaTilt=dt>0&&!snap?(tilt-tilt0)/max(.009,dt):0

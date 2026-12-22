@@ -1,15 +1,15 @@
 // A cast member is made by a web worker during the GLB decode and the
 // first stretch on the river. Buffers travel by ownership transfer. Only
 // the local joint controllers and shared materials stay on the main thread.
-import {T,v,group,mesh,paint,textile} from './kit.js'
+import {T,v,group,mesh,paint,textile,scanned} from './kit.js'
 import {roles} from './roles.js'
 import {horn,petal,tipsSwing} from './fringe.js'
-import {tresses,glints} from './hair.js'
+import {tresses,glints,rushes} from './hair.js'
 import {endSwing} from './wrap.js'
 import {beardRig,beardSwing} from './beard.js'
 import {hookFibers} from './filament.js'
 
-const materials=[tresses,glints,textile,paint,horn,petal]
+const materials=[tresses,glints,textile,paint,horn,petal,rushes]
 
 export function packGeometry(g,target,except){
  function attr(a){
@@ -58,7 +58,7 @@ export function packPattern(head,coat,buffers,base){
 }
 export function assemblePattern({id,head,coat}){
  const {up,nose,lip,anchor,g,parts}=head
- const spec={...roles[id],nose,lip,lipAnchor:new T.Vector2(...anchor),faceCue:new T.Vector4(),still:new T.Matrix3()}
+ const spec={...roles[id],articulate:scanned(id),nose,lip,lipAnchor:new T.Vector2(...anchor),faceCue:new T.Vector4(),still:new T.Matrix3()}
  const skull=new T.Group(),state=new T.Vector4()
  let fall,detail,charm,tail
  function add(parent,d){

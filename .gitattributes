@@ -7,3 +7,7 @@
 *.blend binary
 *.amc -text
 *.asf -text
+*.shape binary
+*.crown binary
+*.glb binary
+*.gif binary

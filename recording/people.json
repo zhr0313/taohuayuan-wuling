@@ -1,0 +1,189 @@
+{
+  "sha": "64483e8d32f6371fe68c97bd25e72db6649456e00156ee8c4ab207d344df89eb",
+  "fps": 30,
+  "count": 3480,
+  "w": 1920,
+  "h": 1080,
+  "chapters": [
+    {
+      "start": 0,
+      "end": 257,
+      "speech": 31,
+      "person": 15,
+      "role": "田间农人",
+      "site": "田埂",
+      "cue": "v15"
+    },
+    {
+      "start": 257,
+      "end": 476,
+      "speech": 268,
+      "person": 17,
+      "role": "过桥的菜农",
+      "site": "木桥",
+      "cue": "v17"
+    },
+    {
+      "start": 476,
+      "end": 635,
+      "speech": 490,
+      "person": 3,
+      "role": "浣衣人",
+      "site": "溪边",
+      "cue": "v23"
+    },
+    {
+      "start": 635,
+      "end": 873,
+      "speech": 644,
+      "person": 11,
+      "role": "垂髫男童",
+      "site": "溪边",
+      "cue": "v11"
+    },
+    {
+      "start": 873,
+      "end": 1007,
+      "speech": 888,
+      "person": 12,
+      "role": "垂髫女童",
+      "site": "桃树下",
+      "cue": "v12"
+    },
+    {
+      "start": 1007,
+      "end": 1231,
+      "speech": 1019,
+      "person": 18,
+      "role": "白发阿婆",
+      "site": "村道",
+      "cue": "v18"
+    },
+    {
+      "start": 1231,
+      "end": 1379,
+      "speech": 1244,
+      "person": 16,
+      "role": "摘花人",
+      "site": "桃林",
+      "cue": "v16"
+    },
+    {
+      "start": 1379,
+      "end": 1516,
+      "speech": 1390,
+      "person": 13,
+      "role": "采桑人",
+      "site": "桑树下",
+      "cue": "v13"
+    },
+    {
+      "start": 1516,
+      "end": 1721,
+      "speech": 1526,
+      "person": 14,
+      "role": "樵夫",
+      "site": "村道",
+      "cue": "v14"
+    },
+    {
+      "start": 1721,
+      "end": 1882,
+      "speech": 1738,
+      "person": 1,
+      "role": "纺妇",
+      "site": "村口",
+      "cue": "v1"
+    },
+    {
+      "start": 1882,
+      "end": 2019,
+      "speech": 1894,
+      "person": 2,
+      "role": "村中青年",
+      "site": "村口",
+      "cue": "v2"
+    },
+    {
+      "start": 2019,
+      "end": 2176,
+      "speech": 2051,
+      "person": 0,
+      "role": "村老",
+      "site": "村口",
+      "cue": "ask"
+    },
+    {
+      "start": 2176,
+      "end": 2306,
+      "speech": 2185,
+      "person": 3,
+      "role": "女主人",
+      "site": "家宴",
+      "cue": "v3"
+    },
+    {
+      "start": 2306,
+      "end": 2519,
+      "speech": 2317,
+      "person": 4,
+      "role": "邻翁",
+      "site": "家宴",
+      "cue": "v4"
+    },
+    {
+      "start": 2519,
+      "end": 2691,
+      "speech": 2531,
+      "person": 5,
+      "role": "太守",
+      "site": "郡署",
+      "cue": "v5"
+    },
+    {
+      "start": 2691,
+      "end": 2812,
+      "speech": 2709,
+      "person": 6,
+      "role": "东卫",
+      "site": "郡署",
+      "cue": "v6"
+    },
+    {
+      "start": 2812,
+      "end": 2916,
+      "speech": 2825,
+      "person": 7,
+      "role": "西卫",
+      "site": "郡署",
+      "cue": "v7"
+    },
+    {
+      "start": 2916,
+      "end": 3077,
+      "speech": 2928,
+      "person": 9,
+      "role": "寻路人",
+      "site": "溪畔",
+      "cue": "v9"
+    },
+    {
+      "start": 3077,
+      "end": 3230,
+      "speech": 3092,
+      "person": 10,
+      "role": "随从",
+      "site": "溪畔",
+      "cue": "v10"
+    },
+    {
+      "start": 3230,
+      "end": 3480,
+      "speech": 3254,
+      "person": 8,
+      "role": "刘子骥",
+      "site": "南阳",
+      "cue": "v8"
+    }
+  ]
+}

@@ -83,7 +83,7 @@ run(async(p,snap,log)=>{
     await click('answerHost');await wait(860)
     assert((await txt('voiceLine')).includes('武陵'))
     await play('salute')
-    await wait(3320)
+    await p.waitForFunction(()=>document.getElementById('voiceLine').textContent.includes('家中'),null,{timeout:15000})
     assert((await txt('voiceLine')).includes('家中'))
     await p.keyboard.press('e');await wait(521)
     log('talk',await txt('who'),await txt('phrase'))

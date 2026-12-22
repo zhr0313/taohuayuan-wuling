@@ -4,10 +4,16 @@
 文中的“问所从来”“咸来问讯”等由人物动作和情境对白演绎。服饰、人物身份、房屋陈设、溪畔浣衣、童子追犬和出洞时的白鹭属于场景设计。三处树上刻痕、两条岔道、乱石、浅滩及雨中渡口均为理解原文所作的想象。原文没有交代记号的形状、数目、是否寻回、迷路原因或天气。全文与精读中保留原句。村落与人物均为实时三维，远山天际线及部分植被使用图像纹理。
 
 人物与动作
-人物基于 MakeHuman / MPFB 的 CC0 基础网格、变形目标及骨骼权重。服饰、发式、手中物件及动作适配为本作制作。
+村老使用本作原创参考图，经 TripoSG 重建后重新修整面部和衣袍，制作嘴唇、口腔、骨骼和表情。对白为情境改编，村老与渔人的声音使用 Qwen3-TTS VoiceDesign 在本地合成。口型结合 Qwen3 ForcedAligner 字音时间轴、音量与人工发音标记驱动。没有录音输入。
+https://github.com/VAST-AI-Research/TripoSG
+https://github.com/QwenLM/Qwen3-TTS
+https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B
+
+其余十八人各有一张为本作设计的 AI 生成参考肖像。TripoSG 分别重建头部与头饰。面部用 MediaPipe 识别特征点，贴合到 MakeHuman / MPFB 的 CC0 网格和变形目标，再制作发丝、眼球、唇齿和表情。身体沿用本作的分关节动作、衣料和道具系统。情境对白由 Qwen3-TTS VoiceDesign 本地合成，经逐字对齐和校正后驱动口型。目录头像取自游戏实景。
+https://github.com/google-ai-edge/mediapipe
 https://github.com/makehumancommunity/mpfb2
 
-皮肤纹理使用 MakeHuman Community 的 CC0 skin packs。
+其他村民的皮肤纹理使用 MakeHuman Community 的 CC0 skin packs。
 MargaretToigo · Light Skin Male Bronze
 http://www.makehumancommunity.org/node/1136
 OnlyTheGhosts · Old Eurasian Male

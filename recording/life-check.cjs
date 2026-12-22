@@ -95,15 +95,15 @@ run(async(p,snap,log)=>{
    await snap(prefix+'-'+name)
  }
  const host=await action('close',.27)
- const waiting=await action('',3.07)
+ const waiting=await action('',5.24)
  await snap(prefix+'-ask')
  const answer=p.locator('#answerHost')
  mobile?await answer.tap():await answer.click()
  const guest=await action('',1.5)
  await snap(prefix+'-answer')
- const returned=await action('',2.775)
+ const returned=await action('',6.698)
  await snap(prefix+'-talk')
- const later=await action('',2.67)
+ const later=await action('',3.55)
  log('exchange',host.tasks,waiting.tag,guest.tag,returned.tag,later.tasks)
  await snap(prefix+'-neighbours')
  assert(bridge.start>0&&bridge.pass>0&&bridge.stop-bridge.initial>.11&&bridge.look>.18&&bridge.distance>.57)
@@ -117,4 +117,3 @@ run(async(p,snap,log)=>{
  assert.equal(later.tag,'')
  log('life OK',mobile?'touch':'mouse')
 },{width,height,mobile})
-

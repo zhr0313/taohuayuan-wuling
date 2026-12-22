@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import zlib
 
 from notices import attribution
+from residents import pack
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / 'assets'
@@ -33,13 +34,27 @@ def encode(blob):
     return base64.b64encode(blob).decode('ascii')
 
 
+def voices(folder):
+    tracks = {f.stem: encode(f.read_bytes()) for f in sorted(folder.glob('*.mp3'))}
+    script = json.loads((folder / 'dialogue.json').read_text(encoding='utf-8'))
+    if tracks.keys() != script.keys():
+        raise ValueError(f'{folder.name} 的对白音轨及台词清单不一致')
+    return tracks
+
+
 def payload():
-    data = {'heads': encode(zlib.compress((ASSETS / 'faces.dat').read_bytes(), 6))}
+    heads, residents = pack((ASSETS / 'faces.dat').read_bytes())
+    data = {'heads': encode(heads)}
     for name, filename in [('young', 'young.jpg'), ('old', 'old.jpg'), ('spring', 'spring.jpg'),
                            ('autumn', 'autumn.jpg'), ('cottages', 'cottages.z'), ('karst', 'karst.z'),
                            ('land', 'valley.z'), ('vista', 'vista.jpg')]:
         data[name] = encode((ASSETS / filename).read_bytes())
+    data['elderRig'] = encode(zlib.compress((ASSETS / 'elder/shanweng.glb').read_bytes(), 6))
+    data['residents'] = residents
+    data['cameos'] = encode((ASSETS / 'company/cameos.jpg').read_bytes())
     data['tailor'] = bundle('tailor.worker', 'iife')
+    data['dialogue'] = voices(ASSETS / 'elder')
+    data['lines'] = voices(ASSETS / 'company')
     data['wild'] = {f.stem: encode(f.read_bytes()) for f in sorted(ASSETS.glob('*.mp3'))}
     if len(data['wild']) != 17:
         raise ValueError('assets/ 下应包含 17 段 MP3 环境声')

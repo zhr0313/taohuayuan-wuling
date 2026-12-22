@@ -1,6 +1,6 @@
 {
   "name": "taohuayuan-wuling",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "桃花源记 · 武陵春 — 第一人称三维走读",
   "scripts": {
@@ -8,7 +8,9 @@
     "package": "npm run build && python3 -B package.py",
     "test": "python3 -B check.py",
     "walk": "node recording/journey.cjs",
-    "record": "node recording/walkthrough.cjs"
+    "record": "node recording/walkthrough.cjs",
+    "test:people": "bash recording/company-qa.sh --cast",
+    "record:people": "node recording/company-film.cjs && python3 -B recording/company-mix.py && node recording/company-portable.cjs"
   },
   "dependencies": {
     "three": "0.160.0"

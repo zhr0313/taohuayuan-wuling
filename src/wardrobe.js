@@ -1,11 +1,12 @@
 import {assemblePattern,recoverGeometry} from './sewing.js'
 
-export function makeWardrobe(source,encoded,small){
+export function makeWardrobe(source,encoded,small,hasElder=false){
  const prepared=new Map(),claimed=new Set()
  const priority=[17,0,1,2,16,15,12,11,14,13,18,3,4,5,6,7,9,10,8]
+ if(hasElder)priority.splice(priority.indexOf(0),1)
  const threads=small||navigator.hardwareConcurrency<7?1:2
  const pending=new Set()
- const stats={packed:0,misses:[],assembled:[],timing:[],reason:null,start:performance.now()}
+ const stats={expected:priority.length,packed:0,misses:[],assembled:[],timing:[],reason:null,start:performance.now()}
  const workers=[]
  let resolved
  const all=new Promise(ok=>resolved=ok)
@@ -62,11 +63,12 @@ export function makeWardrobe(source,encoded,small){
       return parts
    },
    hasShore(){return !!land},
-   ready(id){return prepared.has(id)},
+   ready(id){return id===0&&hasElder&&!claimed.has(0)||prepared.has(id)},
    exists(id){return prepared.has(id)||pending.has(id)},
    id(){return priority.find(id=>prepared.has(id))},
    claim(id){
      claimed.add(id)
+     if(id===0&&hasElder)return null
      let cut=prepared.get(id)
      if(cut){
         prepared.delete(id)

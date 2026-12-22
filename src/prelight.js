@@ -59,7 +59,7 @@ export function prepareLight(gl,world,halfFloat){
       // after texture upload. On some ANGLE / Metal drivers the initial
       // pipeline for a cold-linked, long fragment shader is much slower.
       const signature=proxy.material.customProgramCacheKey()
-      if(/^(skin|homespun) \/(actor|stage)$/.test(signature)){
+      if(/^(skin|tripo-skin|homespun) \/(actor|stage)$/.test(signature)){
         if(!secondary.has(signature))secondary.set(signature,proxy)
         renew.add(proxy.material)
       }

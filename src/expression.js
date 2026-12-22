@@ -100,6 +100,24 @@ export function expressionRig(g,spec,ex){
    shapes[1].array[k+1]*=1-.195*side*cos(spec.id*1.887)
    shapes[5].array[k+1]*=1+side*.101*cos(spec.id*2.12+.7)
  }
+ // Articulation beyond the simple hinge. Split lip compression from
+ // rounding so "b", "p", "m" close all the way without a rigid jaw snap.
+ if(spec.articulate){
+  const spread=attr(new Float32Array(a.array.length)),raise=attr(new Float32Array(a.array.length)),bite=attr(new Float32Array(a.array.length))
+  const mid=a.getY(550),scale=spec.kid?.87:spec.female?.955:1.
+  for(let i=0;i<a.count;i++){
+   const x=a.getX(i),z=a.getZ(i),dx=abs(x)/scale,h=a.getY(i)-mid
+   if(z<.043||abs(h)>.042||dx>.05)continue
+   const outer=G(dx-.015,.015)*G(h,.0109)*S(.053,.081,z)
+   const lips=(1-S(.011,.024,dx))*G(h,.0075)*S(.073,.09,z)
+   // Use the anatomical seam, not a single horizontal cutting plane.
+   const lower=S(.00004,-.0031,shapes[3].getY(i))
+   spread.setXYZ(i,Math.sign(x)*.00254*S(0,.0134,dx)*outer,.00062*outer,-.00046*outer)
+   raise.setXYZ(i,0,.00196*lips*(1-lower),-.00032*lips)
+   bite.setXYZ(i,0,.00065*lips*lower,-.00163*lower*lips)
+  }
+  shapes.push(spread,raise,bite)
+ }
  g.morphAttributes.position=shapes
  g.morphAttributes.normal=shapes.map(channel=>{
     const m=new T.BufferGeometry()
@@ -121,7 +139,17 @@ export function mouthDetail(parent,a,spec){
  // enamel at rest. The warmer, darker rear plane is visible during vowels.
  const size=spec.kid?.844:spec.female?.928:.994
  const tooth=K(spec.age>.71?0x8d715c:0xb09988)
- const amount=spec.kid?.383:.451
+ const amount=spec.kid?.355:.438
+ const facial=field('field'+spec.id)
+ const behindLip=(x,h,back)=>{
+   if(!spec.articulate)return back
+   const j=clamp(0,178,Math.round(h*1000)+129),i=clamp(0,163,Math.round(x*1000)+82)
+   // A cropped or small jaw has little space on the sides. Limit the
+   // enamel under the cheeks, leaving the centre of the oral aperture free.
+   const skin=facial[104*49+j*165+i]/200000
+   const overlap=S(.0095,.017,abs(x))*.98
+   return skin>.043?min(back,lerp(back,skin-.004,overlap)):back
+ }
  for(const sign of [-1,1]){
    let cursor=0
    for(let j=0;j<3;j++){
@@ -135,20 +163,44 @@ export function mouthDetail(parent,a,spec){
        let front=z-(.00399+.00081*j)-coord*coord*12.4
        let height=y-end+.0061*t+.00065*edge**3+.00054*(coord/.022)**2
        let tone=tooth.clone().multiplyScalar((1-.473*edge**5)*(1-.22*j)*(.818+.158*S(0,.237,t))*(1-.61*S(.38,.88,t)))
-       return [v(sign*coord,height,front-.00054*edge*edge-.00049*(2*t-1)**4),tone,1]
+       return [v(sign*coord,height,behindLip(sign*coord,height,front-.00054*edge*edge-.00049*(2*t-1)**4)),tone,1]
      },tooth,sign<0)
    }
  }
  forms.grid(22,5,(s,t)=>{
+   if(spec.articulate){
+     const u=2*s-1,x=u*.021*size*(1.-.349*t*t)
+     const h=y+.0043-(.021*size-.0052*u*u)*t
+     const scroll=z-.0148-18.1*x*x-.006*t*t
+     return [v(x,h,behindLip(x,h,scroll)),K(0x54251e),.477+.367*G(t-.613,.219)]
+   }
    const x=(s-.5)*.047,scroll=z-.0108-x*x*12
    return [v(x,y+.005-t*.021,scroll-.00031*sin(PI*t)),K(0x5b2924),.551+.476*G(t-.665,.184)]
  },0x3b1d20,true)
  let enamel=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
  const teeth=forms.bake(parent,enamel)
+ teeth.name='上齿与口腔'
+ let tongue
+ if(spec.articulate){
+   const muscle=new Shapes()
+   muscle.grid(21,12,(u,t)=>{
+     const q=u*2-1
+     const x=.0123*size*q*(1-.134*cos(PI*2*t))
+     const h=y-size*(.0087-.00153*sin(PI*t)+.00452*t*t+.0021*q*q+.00055*G(q,.136))
+     const d=z-.0139+.0057*(1-t)-.00334*q*q
+     return [v(x,h,behindLip(x,h,d)),K(0x843e3c),.428+.229*G(t-.131,.31)]
+   },0x703030)
+   tongue=muscle.bake(parent,enamel)
+   tongue.name='舌尖'
+ }
  // Keep just a reflected sliver. Its colour follows the open jaw.
- return (talk,smile)=>{
+ return (talk,smile,line)=>{
    const f=.036+amount*S(.028,.411,talk+.066*smile)+.273*S(.12,.779,talk)
    enamel.color.setRGB(f,.932*f,.828*f)
    teeth.position.y=.00041*smile
+   if(tongue){
+     tongue.position.y=.00045+.00256*(line?.lift||0)-.00204*talk
+     tongue.position.z=.00086*(line?.wide||0)-.0021*(line?.round||0)
+   }
  }
 }

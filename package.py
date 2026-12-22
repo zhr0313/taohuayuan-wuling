@@ -11,7 +11,7 @@ release = base / "成品"
 release.mkdir(exist_ok=True)
 title = "桃花源记·武陵春"
 html = title+".html"
-shortcuts = {"忽逢桃林": "mist", "开篇回望": "upstream", "先看出洞": "cave", "桥上相逢": "bridge", "拜访村老": "elder",
+shortcuts = {"忽逢桃林": "mist", "开篇回望": "upstream", "先看出洞": "cave", "桥上相逢": "bridge", "拜访村老": "elder", "寻访桃源人": "people",
              "溪畔浣衣": "wash", "童子追犬": "chase", "沿溪留记": "marks", "雾中寻路": "seek", "雨中渡口": "ford"}
 doc = (base/html).read_text()
 assert escape((base/"素材与署名.txt").read_text()) in doc

@@ -136,15 +136,26 @@ function mark(mat){
 }
 function tag(mat,program,distant){
  const patch=mat.onBeforeCompile
- const tissue=program==='skin'||program==='palm'
+ const tissue=program==='skin'||program==='tripo-skin'||program==='palm'
  const coverage=tissue?'.386':'.57'
- const complex=program==='skin'||program==='homespun'
+ const complex=program==='skin'||program==='tripo-skin'||program==='homespun'
  mat.customProgramCacheKey=()=>program+(distant?' /stage':' /actor')+(complex&&ready?' /ready':'')
  mat.onBeforeCompile=(shader,renderer)=>{
   patch.call(mat,shader,renderer)
   if(mat.isMeshStandardMaterial){
    if(distant)integrate(shader,program)
    receiveLight(shader,tissue,distant)
+   // Compress only the pale, nearly uncoloured sky highlight on dark
+   // hair. Keep cloth, silk ties, silver hair and the separately drawn
+   // fine strands independent of this correction.
+   if(program==='coiffure'){
+     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+       float shine=dot(outgoingLight,vec3(.2126,.7152,.0722));
+       vec3 warm=outgoingLight/(1.+max(0.,shine-.033)*9.8);
+       vec3 strands=diffuseColor.rgb*(.84+.48*clamp(shine*4.,0.,1.))+.009*edge;
+       outgoingLight=mix(outgoingLight,mix(warm,strands,.726),dark*smoothstep(.027,.129,shine));
+       #include <opaque_fragment>`)
+   }
    // MSAA can shade the centre of an uncovered pixel on a subpixel
    // pleat. Interpolate colour and cloth coordinates on the triangle.
    if(program==='homespun'){

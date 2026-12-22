@@ -70,6 +70,20 @@ h1{margin:0;font-size:clamp(24px,2.05vw,34px);line-height:1.3;font-weight:600;le
 #answerHost{border:1px solid #e8c9956e;background:#f9dba916;color:#ffe4ab;border-radius:19px;padding:7px 14px;font-size:14px}
 #answerHost:hover{background:#efce91;color:#342e21}
 @media(max-width:600px),(max-height:480px){#hostQuestion:not([hidden]){font-size:14px;gap:6px;padding:4px 4px 4px 10px;margin-bottom:9px;border-radius:15px}#hostQuestion small{font-size:10px}#answerHost{font-size:13px;padding:7px 10px}}
+#hostQuestion button{flex:none}
+#hostQuestion button[hidden],#hostQuestion[hidden],#voiceLine:empty{display:none}
+#playHost{display:flex;align-items:center;gap:6px;letter-spacing:.035em;color:#ffe9bb;background:transparent;border:1px solid #f8db9a52;border-radius:18px;padding:7px 12px;font:14px/1.23 var(--sans)}
+#playHost::before{content:"";width:9px;height:11px;clip-path:polygon(0 0,100% 50%,0 100%);background:currentColor}
+#hostQuestion.listen #playHost,#playHost:hover{background:#ffeac0;color:#372617}
+#hostQuestion.listen{background:#142922d9}
+#hostQuestion.playing small{color:#f5dba3}
+#voiceLine{line-height:1.53}
+@media(max-width:680px),(max-height:500px){
+ #hostQuestion:not([hidden]){max-width:min(95vw,100%);gap:7px;font-size:13px}
+ #playHost,#answerHost{font-size:12px;padding:6px 10px}
+ #hostQuestion.finished small{display:none}
+ #voiceLine{letter-spacing:.02em;padding-right:1px}
+}
 #explain{font:15px/1.78 var(--sans);letter-spacing:.022em;max-width:780px;margin:0 auto 15px;padding:12px 23px;border-radius:12px;color:#fffaee;background:#102320bb;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 #explain strong{display:inline-block;color:var(--sun);font-size:.94em;letter-spacing:.04em;font-weight:500}
 #trail:not([hidden]){display:flex;align-items:center;justify-content:center;gap:7px;margin:0 auto 13px}
@@ -289,6 +303,102 @@ body:not(.ready) #hud{visibility:hidden}
 @media(max-height:370px){
  #hud:has(#trail:not([hidden])) #stick{width:58px;height:58px}
 }
+/* In-scene visits. The speaker stays in the world, including while a reader
+   switches between the dramatized line and the quoted source. */
+#visit[hidden],#streetLine[hidden],#streetVoice[hidden],#sceneHere[hidden],#captionHere[hidden]{display:none}
+#streetLine{font:600 15px/1.58 var(--song);color:#fff0d4;letter-spacing:.036em;padding:6px 0;text-wrap:pretty}
+#streetVoice{font:12px/1.4 var(--sans);color:#ffe9be;border:1px solid #ffc78163;padding:3px 11px;border-radius:20px;margin:2px 0 6px}
+#people{color:var(--sun)}
+#hud.visiting :is(#stick,#readout,#line,#progress,#chapter,#reply,#quick){display:none}
+#hud.visiting:before{background:linear-gradient(180deg,#0c1c1c8f,transparent 19%,transparent 57%,#0d1c195e 72%,#071514ed)}
+#visit{display:flex;position:absolute;bottom:max(3.6svh,env(safe-area-inset-bottom));width:100%;flex-direction:column;align-items:center;gap:clamp(6px,1.02vh,15px);color:#fff9e9;text-align:center}
+#choir,#vActions,#vActions button{display:flex;align-items:center;justify-content:center}
+#choir{gap:12px;font:14px/1.25 var(--song);letter-spacing:.11em;text-shadow:0 2px 9px #071716;color:#ffe5b0;padding:2px 8px}
+#choir svg{width:16px;height:16px;margin-left:-7px}
+#placeHere{letter-spacing:.18em}
+#nameHere{border-left:1px solid #ffe3ac99;padding:0 0 0 12px;font-size:clamp(16px,1.53vw,25px);font-weight:600}
+#numberHere{font:12px/1.3 var(--sans);font-feature-settings:"tnum";letter-spacing:.08em;opacity:.79;padding-top:2px}
+#quotation{display:grid;place-items:center;padding:0 6vw;min-height:48px}
+#sceneHere,#captionHere{font:600 clamp(22px,2.14vw,37px)/1.51 var(--song);letter-spacing:.092em;text-shadow:0 3px 12px #031612,0 0 20px #111b;white-space:normal;text-wrap:balance}
+#sceneHere:hover{color:#ffe4ad}
+#sceneHere:before,#captionHere:before{display:inline-block;vertical-align:.22em;padding:2px 7px 2px 9px;font:12px/1.47 var(--sans);letter-spacing:.13em;border:1px solid #ffebb378;margin-right:16px;color:#ffeac6;border-radius:3px}
+#sceneHere:before{content:'原文'}
+#captionHere:before{content:'情境对白'}
+#vActions{gap:10px;margin-top:3px}
+#vActions button{min-height:42px;padding:0 18px;gap:7px;backdrop-filter:blur(16px);font:14px var(--sans);letter-spacing:.08em;color:#fff9eb;background:#192a26a1;border:1px solid #fff1cf70;box-shadow:0 3px 14px #08190f33;border-radius:30px}
+#vActions #moveBack{width:42px;padding:0}
+#vActions #moveOn{padding-right:11px}
+#vActions #sayHere{background:#ffe9bf;color:#372516;font-weight:600;min-width:120px}
+#vActions #sayHere.talking{color:#fde4b7;background:#253e35cc;border-color:#fff3bc94}
+#vActions button:hover{border-color:#ffecc7;color:#ffedce;background:#132820df}
+#vActions #sayHere:hover{background:#fff2cf;color:#382510}
+#vActions svg{width:17px;stroke-width:1.65}
+#body .visitors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:22px}
+#body .visitors button{text-align:left;font-family:var(--song);font-weight:600;font-size:16px;padding:12px 14px;display:flex;gap:12px;align-items:baseline}
+#body .visitors small{display:inline-block;font:12px/1.3 var(--sans);letter-spacing:.06em;width:41px;opacity:.76}
+#tabs {overflow:auto;scrollbar-width:none}
+@media(max-width:1090px){#quick svg{display:none}#tools{gap:6px}#readers button,#quick button{padding:0 9px}}
+@media(min-width:761px) and (max-width:916px){#readers #book,#readers #book+i{display:none}}
+@media(max-width:670px){
+ #people+i{display:none}
+ #readers #people{padding:0 7px}
+ #hud #tools{gap:5px}
+ #hud #readers #chap{padding:0 7px}
+ #visit{gap:9px;bottom:max(4.3svh,env(safe-area-inset-bottom))}
+ #vActions{gap:6px}
+ #vActions button{padding:0 11px;font-size:13px;min-height:38px;gap:2px}
+ #vActions #moveBack{width:38px}
+ #vActions #sayHere{min-width:92px}
+ #vActions #moveOn{padding-right:6px}
+ #sceneHere,#captionHere{font-size:clamp(17px,4.91vw,25px);letter-spacing:.06em}
+ #sceneHere:before,#captionHere:before{font-size:10.5px;vertical-align:.13em;margin-right:7px;padding:1px 4px 1px 6px}
+ #body .visitors button{font-size:14px;gap:6px;padding:10px 8px}
+ #body .visitors small{font-size:11px;width:34px}
+ #streetLine{font-size:13px}
+}
+@media(max-height:510px){
+ #visit{gap:2px;bottom:max(11px,env(safe-area-inset-bottom))}
+ #quotation{min-height:31px;padding:0 8px}
+ #vActions button{min-height:32px;font-size:12px}
+ #vActions #moveBack{width:32px}
+ #sceneHere,#captionHere{font-size:17px}
+ #choir #nameHere{font-size:15px}
+ #choir{font-size:13px}
+ #hud.visiting #portrait{top:40px}
+}
+@media(max-width:360px){#vActions button{padding:0 9px}#vActions #sayHere{min-width:84px}#body .visitors button{gap:3px}}
+#body .visitors button{display:flex;align-items:center;padding:8px 10px;line-height:1.28;min-height:55px;gap:11px}
+#body .visitors button>span{display:flex;flex-direction:column;gap:3px}
+#body .visitors small{width:auto;font-size:11px}
+#body .visitors .cameo{display:block;flex-shrink:0;width:46px;height:46px;border-radius:50%;background-size:400% 500%;box-shadow:inset 0 0 0 1px #331c1b40,0 1px 3px #14231e22}
+#body .visitors .active .cameo{box-shadow:0 0 0 1.5px #eed5a4}
+#body .visitors{gap:7px;margin-top:15px}
+#body .visitors button{margin:0;letter-spacing:.025em}
+#body:has(.visitors){padding-bottom:18px}
+#body:has(.visitors) h3{margin-top:8px}
+@media(min-width:570px){#body .visitors{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:760px){#body .visitors{grid-template-columns:repeat(4,minmax(0,1fr))}#body .visitors button{font-size:15px;padding:9px 7px;gap:8px}}
+#streetLine:before{content:'对白';display:inline-block;letter-spacing:.09em;vertical-align:.15em;font:11px/1.7 var(--sans);color:#e8d6a8;margin-right:3px}
+@media(max-width:510px){
+ #body .visitors button{padding:4px 7px;gap:7px;min-height:46px}
+ #body:has(.visitors) section{font-size:13.5px;line-height:1.55}
+ #body .visitors{gap:5px;margin-top:10px}
+ #body .visitors .cameo{width:36px;height:36px}
+ #reply #streetVoice:not([hidden]){display:inline-flex}
+ #reply #phrase:before{content:'原文　';font:11px/1.5 var(--sans);color:#e8d6a8}
+}
+@media(max-width:380px){
+ #mast{gap:5px}#mast h1{font-size:18px}
+ #hud #tools{gap:3px}#hud #readers #people,#hud #readers #chap{padding:0 5px}
+ #body .visitors button{padding:6px 4px;gap:5px;font-size:13px}
+ #body .visitors .cameo{width:30px;height:30px}
+}
+@media(max-width:345px){
+ #mast #seal{display:none}
+ #hud #tools .icon{height:30px;width:30px}
+ #body .visitors button{font-size:12px;gap:5px}
+}
+
 </style>
 </head>
 <body>
@@ -302,8 +412,8 @@ body:not(.ready) #hud{visibility:hidden}
    <button id="cross"><svg viewBox="0 0 24 24"><path d="M2 15Q12 4 22 15M2 19Q12 8 22 19M5 17v-7m14 7v-7M12 12V6M2 21h20"/></svg>桥上相逢</button><i></i>
    <button id="meet"><svg viewBox="0 0 24 24"><path d="M3 21h18M6 20V10m12 10V10m-8 10v-6h4v6M2 10l10-7 10 7H2ZM12 3V1"/></svg>访村老</button>
   </div>
-  <div id="readers"><button id="chap">章节</button><i></i><button id="book">读全文</button><i></i><button id="quiz">自测</button></div>
-  <button class="icon off" id="sound" title="开启山音" aria-label="山音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="voice" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="mute" d="m16 10 5 5m-5 0 5-5"/></svg></button>
+  <div id="readers"><button id="people">人物</button><i></i><button id="chap">章节</button><i></i><button id="book">读全文</button><i></i><button id="quiz">自测</button></div>
+  <button class="icon off" id="sound" title="开启声音和对白" aria-label="山音和人物对白" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="voice" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="mute" d="m16 10 5 5m-5 0 5-5"/></svg></button>
   <button class="icon" id="focus" title="看近一点  Z" aria-label="拉近或还原视野" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5M7.5 10.5h6m-3-3v6"/></svg></button>
   <button class="icon" id="hide" title="隐藏文字  H" aria-label="隐藏文字"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M8 12h8"/></svg></button>
  </nav>
@@ -313,10 +423,23 @@ body:not(.ready) #hud{visibility:hidden}
  </button>
 </header>
 <div id="chapter"><span id="pos"></span><span id="track"></span><span id="sub"></span></div>
-<aside id="reply" role="status"><div id="identity"><span id="who"></span><button id="sourceLine" aria-label="精读对应原句">读原句 ›</button></div><div id="phrase"></div><div id="meaning"></div><button id="dismiss" aria-label="收起词句"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></aside>
+<aside id="reply" role="status"><div id="identity"><span id="who"></span><button id="sourceLine" aria-label="精读对应原句">读原句 ›</button></div><div id="streetLine" hidden></div><button id="streetVoice" hidden type="button">听对白</button><div id="phrase"></div><div id="meaning"></div><button id="dismiss" aria-label="收起词句"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></aside>
 <div id="stick" aria-hidden="true"><div id="grip"></div></div>
+<section id="visit" hidden aria-label="走近人物">
+ <button id="choir" title="选择人物"><span id="placeHere"></span><b id="nameHere"></b><span id="numberHere"></span><svg viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></svg></button>
+ <div id="quotation">
+  <button id="sceneHere" title="读对应原句"></button>
+  <div id="captionHere" hidden aria-live="polite"></div>
+ </div>
+ <div id="vActions">
+  <button id="moveBack" aria-label="上一处"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <button id="sayHere"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 10v4"/></svg><span>听对白</span></button>
+  <button id="moveOn">下一处<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  <button id="releaseFace">自由探索</button>
+ </div>
+</section>
 <div id="readout">
- <div id="hostQuestion" hidden aria-live="polite"><small>情境对白</small><span id="voiceLine"></span><button id="answerHost">说明来意</button></div>
+ <div id="hostQuestion" hidden aria-live="polite"><small>情境对白</small><span id="voiceLine"></span><button id="playHost" type="button">听村老说话</button><button id="answerHost" hidden>说明来意</button></div>
  <div id="story"></div><div id="verse" aria-live="polite">正在载入武陵山境…</div><div id="explain" hidden></div>
  <div id="trail" hidden role="group" aria-label="沿溪留记与寻路"></div>
  <div id="bar">

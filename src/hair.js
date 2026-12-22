@@ -1,8 +1,10 @@
 import {margins} from './wisp.js'
 import {T,v,mesh,group,Shapes,K,cos,sin,PI,TAU,clamp,G,S,max,min,rand,lerp,paint,organic,style,textile,attr,yarn} from './kit.js'
 import {silk,filaments} from './filament.js'
-import {looseHair} from './fringe.js'
+import {comb} from './combing.js'
+import {looseHair,sprig} from './fringe.js'
 import {headscarf,ties} from './wrap.js'
+import {tipsSwing} from './fringe.js'
 import {whiskers} from './beard.js'
 const {abs}=Math
 // The surface coordinate runs from temple to crown following scalp flow.
@@ -55,6 +57,86 @@ class Fibers{
   geo.setAttribute('position',new T.Float32BufferAttribute(this.p,3));geo.setAttribute('color',new T.Float32BufferAttribute(this.rgb,3));geo.setIndex(this.idx);geo.computeVertexNormals()
   return filaments(mesh(parent,geo,glints),this.p,this.w)
  }
+}
+// Slant twill over the crown, over-under binding on the rim. The fine
+// weave fades by its screen frequency so it will not strobe at ground level.
+export const rushes=style('split-reed',{vertexColors:true,side:T.DoubleSide,roughness:.833},
+ {reedNoise:{value:yarn}},'wrapUV=uv;',`
+ float course=wrapUV.y,phi=wrapUV.x*6.2831853;
+ float arc=wrapUV.x*112.0+.066*sin(phi*7.0+course*8.);
+ float stepY=course*48.+.115*sin(phi*13.+course);
+ vec2 reeds=vec2(arc+stepY*.727,arc-stepY*.727);
+ vec2 cutoff=1.-smoothstep(vec2(.19),vec2(.98),fwidth(reeds));
+ float pattern=smoothstep(-.42,.42,sin(reeds.x*3.14159)*sin(reeds.y*3.14159));
+ vec2 folds=1.-abs(fract(reeds)*2.-1.);
+ vec2 ridges=(smoothstep(vec2(0.),vec2(.24),folds)*.75+folds*.37-.81)*cutoff;
+ float weave=mix(ridges.x,ridges.y,mix(.5,pattern,min(cutoff.x,cutoff.y)));
+ float patina=texture2D(reedNoise,vec2(wrapUV.x*3.,course*.032)).g;
+ float spokes=abs(sin(phi*11.+.11*sin(phi*5.)));
+ float rib=(1.-smoothstep(.0,.23+fwidth(spokes),spokes))*(1.-smoothstep(.19,.96,fwidth(spokes)));
+ diffuseColor.rgb*=vec3(.94,.91,.89)+.76*weave+.14*patina+vec3(.207,.156,.133)*rib;
+ diffuseColor.rgb*=1.-.27*smoothstep(.968,1.,course);
+ `,'uniform sampler2D reedNoise; varying vec2 wrapUV;')
+const reedCompile=rushes.onBeforeCompile
+rushes.onBeforeCompile=sh=>{reedCompile(sh);sh.vertexShader='varying vec2 wrapUV;\n'+sh.vertexShader}
+function brim(bits,band,height){
+  // Two sun-faded cords hug the cheeks, knotted underneath the chin.
+  const profile=(a,w,h=0)=>{
+    const loose=(.0027*sin(5*a+.24)+.0017*sin(9*a+.51)+.001*sin(16*a))*w*w
+    const r=.235*w+loose
+    return v(r*sin(a),height+.104-.164*w+.017*cos(a)*w+.004*sin(3*a)*w+
+        loose+.0062*sin(w*PI)+.00094*sin(22*a+w)*w+h,-.02+r*cos(a))
+  }
+  for(let q of [-1,1]){
+    const A=q*(PI*.5-.285)
+    const start=profile(A,.549,-.0014)
+    const path=new T.CatmullRomCurve3([start,v(q*.105,.078,.025),
+      v(q*.089,-.005,.038),v(q*.073,-.066,.05),
+      v(q*.055,-.099,.056),v(q*.032,-.119,.059),v(0,-.131,.062)])
+    bits.tube(t=>path.getPoint(t),.00172,0x644930,6,31)
+    bits.tube(t=>v(q*(.002+.008*t+.003*sin(t*PI)),-.132-(.017+.005*q)*t,.062+.005*t),.00147,0x735336,5,9)
+    bits.ball(start,[.004,.004,.004],0x51371e,9,7)
+  }
+  bits.ball(v(0,-.13,.062),[.005,.005,.005],0x4b3821,10,8)
+  const straw=K(0xb18a56),aged=K(0x8f6636),sun=K(0xc59b61),noise=rand(514)
+  band.grid(132,21,(u,w)=>{
+   let a=u*TAU
+   const dye=straw.clone().lerp(aged,.17+.138*cos(13*a+2.68*w)+.19*S(.88,.988,w))
+       .lerp(sun,.225+.14*cos(9*a))
+   return [profile(a,w),dye,.893+.072*sin(43*a)+.072*cos(22*a+w)+noise(-.081,.097)]
+  },straw,true)
+  // A bound rolled edge instead of a stack of crossing hoops.
+  for(let [w,h,r,c] of [[1,0,.0031,0x7a4f28],[.986,.00175,.0012,0xc39859],[.817,.001,.00115,0x9e743e],[.47,.0007,.00125,0x866436]]){
+    bits.tube(t=>profile(TAU*t,w,h),r,c,5,144)
+  }
+  for(let i=0;i<22;i++){
+    const a=TAU*i/22
+    bits.tube(t=>profile(a+.003*cos(5*t+a),.08+t*.92,-.00125),.00162,i%2?0x947044:0x9f7f4b,4,8)
+    for(let z=0;z<3;z++){
+      const knot=a+(z-1)*.015
+      bits.tube(t=>profile(knot+.004*sin(PI*t),.989-.024*cos(PI*t),.00417*sin(PI*t)),.00097,z===1?0x90683b:0x563924,4,7)
+    }
+  }
+  bits.ball(v(0,height+.0995,-.02),[.013,.008,.013],0x875d33,18,6)
+}
+export function scanHairRoots(skull,s,front,height){
+ const detail=group(skull),fall=group(detail)
+ detail.userData.strands=fall.userData.tuft=true
+ const root=K(s.grey?0x534b40:s.age>.55?0x30251a:0x241b17)
+ const settle=whiskers(skull,s,front,Fibers,tresses,root)
+ comb(s,detail,fall,Fibers,height)
+ let charm=null
+ if(s.hat==='straw'){
+   const bits=new Shapes(),band=new Shapes()
+   brim(bits,band,height);bits.bake(skull,paint);band.bake(skull,rushes)
+ }
+ if(s.hat==='flower'||s.hat==='pearl'||s.hat==='red'&&s.id===13){
+   const side=s.id===16?1:-1
+   charm=sprig(skull,s.id,v(side*.0648,height-(s.id===16?.033:.026),.044))
+   charm.userData.drop=true
+ }
+ const sway=tipsSwing(s,fall,charm)
+ return {detail,nod(t,smile,talk,turn){settle(t,smile,talk,turn);sway(t,turn)}}
 }
 export function hair(skull,s,values,front,height){
  const {id,kid,female,grey,hat,age}=s
@@ -275,16 +357,7 @@ export function hair(skull,s,values,front,height){
   }
  }
  if(hat==='wrap'||hat==='indigo')flutter=headscarf(band,bits,scalp,s,skull)
- if(hat==='straw'){
-  for(let q of [-1,1])bits.tube(t=>v(q*(.107-.025*t-.082*t**2.7),.065-.183*t,.025+.033*t),.00175,0x634d33)
-  bits.ball(v(0,-.117,.059),[.005,.006,.005],0x4b3821)
-  let straw=K(0xb28e5d)
-  band.grid(92,32,(u,w)=>{
-   let a=u*TAU,r=.235*w
-   return [v(r*sin(a),height+.105-.164*w+.017*cos(a)*w+.004*sin(3*a)*w,-.02+r*cos(a)),straw,.92+.08*sin(64*a)]
-  },straw)
-  for(let j=0;j<8;j++)bits.tube(t=>v(.235*(1-j*.053)*sin(TAU*t),height-.059+.164*j*.053+(.017*cos(t*TAU)+.004*sin(3*t*TAU))*(1-j*.053),-.02+.235*(1-j*.053)*cos(TAU*t)),j===0?.003:.0013,0x835b37,5,60)
- }
+ if(hat==="straw")brim(bits,band,height)
  if(knot.idx.length)knot.bake(skull,tresses)
  if(bits.idx.length)bits.bake(skull,paint)
  if(band.idx.length)band.bake(skull,textile)

@@ -27,7 +27,8 @@ function encoder(suffix){
 }
 run(async(p,snap,log)=>{
   const cdp=await p.context().newCDPSession(p)
-  const manifest={sha,fps,w,h,rows:[],actions:[],words:[],count:0}
+  const manifest={sha,fps,w,h,rows:[],actions:[],words:[],speech:[],count:0}
+  const lines=require('../assets/elder/dialogue.json')
   const frames=[]
   const write=()=>fs.writeFileSync(out+'.json',JSON.stringify(manifest,null,2))
   const print=(...str)=>log(new Date().toISOString().slice(11,19),(manifest.count/fps).toFixed(2),...str)
@@ -62,7 +63,10 @@ run(async(p,snap,log)=>{
       take(1/fps);cinemaClock(i*1000/fps)
       const [id,dist,pos,count,mov]=info()
       const row=$('verse').textContent,face=$('portrait').getAttribute('aria-pressed')==='true'
-      return {id,mov,count,face,row,ear:earshot(),voice:$('hostQuestion').hidden?'':$('voiceLine').textContent,story:$('story').textContent,next:$('next').textContent,buf:canvas?document.querySelector('canvas').toDataURL('image/jpeg',.965).split(',')[1]:null}
+      const ear=earshot(),host=hostVoice(),hostPos=inspectRenderer().actors[0].root.position
+      ear.distance=Math.hypot(ear.x-hostPos.x,ear.d+hostPos.z)
+      if(host.playing)ear.speech=[host.playing,host.state.sec]
+      return {id,mov,count,face,row,ear,voice:$('hostQuestion').hidden?'':$('voiceLine').textContent,story:$('story').textContent,next:$('next').textContent,buf:canvas?document.querySelector('canvas').toDataURL('image/jpeg',.965).split(',')[1]:null}
     },[i,fps,!dry])
     if(lastPlace!==s.id){
        print('row',s.id+1,s.row)
@@ -74,6 +78,18 @@ run(async(p,snap,log)=>{
       manifest.words.push([i,s.id,s.row]);lastWord=s.row
     }
     for(let v of [s.ear.x,s.ear.d,s.ear.yaw])assert(Number.isFinite(v))
+    if(s.ear.speech){
+       const [name,elapsed]=s.ear.speech
+       const start=i/fps-elapsed
+       let cue=manifest.speech.at(-1)
+       if(!cue||cue.name!==name){
+          cue={name,start,frame:i,end:i}
+          manifest.speech.push(cue)
+          print('sound',name,start.toFixed(3))
+       }
+       assert(Math.abs(cue.start-start)<.51/fps,'dialogue clock')
+       cue.end=i+1
+    }
     frames.push(s.ear)
     if(emit){
        const jpg=await shot()
@@ -163,17 +179,22 @@ run(async(p,snap,log)=>{
     // Reading a scene, passing the bridge, and talking by the village.
     await go(7,1.05);await tap('note');await hold(4.74);await tap('note');await hold(.6)
     await go(8,2.26);await go(9,3.27)
-    await go(10,4.26)
+    // Let each line reach its end, including the reply that cues the invitation.
+    await go(10,1.54);await tap('portrait');await hold(3.99)
     assert.match(state.voice,/客从何来/)
-    await tap('answerHost');await hold(4)
+    await tap('answerHost');await hold(6.48)
+    await tap('portrait');await hold(2.24)
     assert.match(state.voice,/家中/)
-    await hold(2.85)
-    await face(3.16)
-    await go(11,1.8)
-    await go(12,2.7);await face(3.67)
-    await go(13,4.96)
-    await go(14,2.29);await face(3.21)
-    await go(15,2.46);await face(2.79)
+    await hold(3.08)
+    await go(11,5.12)
+    await go(12,.82);await face(7.74);await hold(.84)
+    await go(13,5.13)
+    await go(14,.73);await face(3.75)
+    await go(15,3.62);await face(5.28)
+    assert.deepEqual(manifest.speech.map(q=>q.name),['ask','reply','invite','lead','threshold','drink','history','when','sigh','farewell'])
+    for(const cue of manifest.speech){
+      assert(cue.end/fps>=cue.start+lines[cue.name].duration-.51/fps,'truncated '+cue.name)
+    }
     // Do not jump to a preset. Leave three distinct marks with the
     // normal controls, including a hand-drawn three-stroke fish.
     await go(16,2.5)
@@ -213,9 +234,14 @@ run(async(p,snap,log)=>{
       const audio=await p.evaluate(([frames,fps])=>fieldTrack(frames,fps),[frames,fps])
       log('field recording',audio.peak,audio.rms)
       assert(audio.peak>.03&&audio.peak<.96)
-      fs.writeFileSync(out+'.pcm',Buffer.from(audio.base64,'base64'))
-      manifest.sound={peak:audio.peak,rms:audio.rms}
+      fs.writeFileSync(out+'_field.pcm',Buffer.from(audio.base64,'base64'))
+      manifest.sound={fieldPeak:audio.peak,fieldRms:audio.rms}
       write()
+      const mix=spawn('python3',['-B','recording/mix_walk.py',out],{stdio:'inherit'})
+      assert.equal((await once(mix,'exit'))[0],0,'mix failed')
+      manifest.sound=JSON.parse(fs.readFileSync(out+'.json','utf8')).sound
+      assert.equal(manifest.sound.voices,10)
+      assert(manifest.sound.peak>0&&manifest.sound.peak<1)
     }
   }finally{
     write()

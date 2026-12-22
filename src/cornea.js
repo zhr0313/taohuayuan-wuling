@@ -74,7 +74,7 @@ void main(){
  // the last fraction of a millimetre under the upper lid stay in shadow.
  float caruncle=smoothstep(8.26,12.56,-orbit.x*side);
  float corner=smoothstep(.44,1.,abs(orbit.x)/14.8);
- vec3 ivory=mix(vec3(.221,.218,.216),vec3(.194,.092,.087),.797*caruncle+.232*corner);
+ vec3 ivory=mix(vec3(.219,.209,.198),vec3(.194,.092,.087),.797*caruncle+.232*corner);
  // Shallow blue-grey limbus and the red return from each tear duct.
  // Both are softened over the surface footprint of the current pixel.
  float fringe=g(r-limbus-.118,.29+.49*pixel);
@@ -158,7 +158,7 @@ export function gazePair(skull,face,spec,ex,ey,ez){
  // The limbus is only just covered by a relaxed lid. Children and older
  // characters keep the different eye proportions of their base mesh.
  const origin=v(0,ey+.00068,ez-.01539)
- const radius=(kid?6.133:female?6.157:6.127)+.093*sin(id*1.686)-.082*age
+ const radius=(spec.articulate?(kid?.37:.256):0)+(kid?6.133:female?6.157:6.127)+.093*sin(id*1.686)-.082*age
  const amber=(.862+.168*cos(2.19*id+1.3)+.113*age)
  for(let i=0;i<2;i++){
    const side=i*2-1

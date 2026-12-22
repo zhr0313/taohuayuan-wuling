@@ -17,6 +17,25 @@ export function basket(root,s){
  for(let i=0;i<19;i++)cane.tube(t=>v(.012*cos(t*TAU),-.013+.008*sin(t*TAU),.0046*(i-9)),.0023,0x6e4c30,5,12)
  for(let j=0;j<6;j++){
   let cx=R(-.075,.058),cz=R(-.11,.104),h=R(.092,.16),angle=R(0,TAU)
+  if(s.id===13){
+   // Broad, heart-based serrated mulberry leaves. The lighter, newly
+   // picked tips lie crosswise on top, distinct from the market produce.
+   for(let leaf=0;leaf<7;leaf++){
+     const ang=angle+leaf*2.4,c=cos(ang),d=sin(ang),length=R(.069,.118)
+     const top=leaf/6,h=R(.032,.098),origin=v(cx,-.217+top*.043,cz)
+     const tint=K([0x92b440,0x709a34,0x466c2c,0x729a36][(leaf+j)%4])
+     const form=(t,u)=>{
+       const edge=sin(PI*(.102+.898*t))**.816
+       const spread=u*length*.416*edge*(1-.179*t+.048*sin(TAU*t*8.))
+       const along=length*(t-.158*G(t,.256)*u*u)
+       return origin.clone().add(v(along*c-spread*d,
+        h*t+.023*sin(PI*t)+.008*abs(u)*edge+.011*u*sin(ang),along*d+spread*c))
+     }
+     greens.grid(4,17,(u,t)=>[form(t,2*u-1),tint,.62+.316*top+.234*t-.18*abs(2*u-1)],tint)
+     if(leaf>2)greens.tube(t=>form(t*.91,0).add(v(0,.00088,0)),t=>.00131-.00095*t,0xb8c569,3,6)
+   }
+   continue
+  }
   greens.ball(v(cx,-.226,cz),[.048,.062,.061],j%3===1?0xe9cd93:0x82923d,12,9)
   for(let i=0;i<7;i++){
    let a=angle+i*TAU/7,col=K([0x8ca649,0x618038,0x415c25,0x375926][(j+i)%4]),l=R(.4,1.1)
@@ -136,11 +155,28 @@ export function branch(parent){
   twig.tube(p,t=>.0027-.0014*t,0x654025,5,4)
   let c=p(1),col=K([0xd57883,0xffc7af,0xf29a93,0xd75d6d][i%4])
   for(let j=0;j<5;j++){
-    let z=a+j*TAU/5
-    petals.ball(c.clone().add(v(.009*sin(z),.009*cos(z),0)),[.009,.009,.006],col,6,4)
+    const orient=new T.Quaternion().setFromUnitVectors(v(0,0,1),
+      v(.71*sin(a),-.64+.35*cos(a),.365+.416*cos(2.67*i)).normalize())
+    const point=(x,y,z)=>v(x,y,z).applyQuaternion(orient).add(c)
+    const az=a+j*TAU/5+.065*sin(j+2*i),len=.0138+.0046*sin(i*.84)+.0021*cos(az)
+    // Cup the five lobes independently and turn them towards the player
+    // as the stem rolls. Stagger the colours from calyx to rim.
+    petals.grid(6,5,(u,w)=>{
+       const half=u-.5,theta=az+half*(1.69-.491*w)
+       const R=.0029+len*sin(1.667*w)*(1-.99*half*half-.078*G(half,.109)*w)
+       const tint=K(0x962338).lerp(col,S(.03,.637,w)).lerp(K(0xffefdf),.41*w*w)
+       return [point(R*sin(theta),R*cos(theta),.0068*w*w+.012*half*half*w+.0017*sin(az)*w),tint,.86+.21*sin(PI*u)]
+    },col)
+    const end=point(.0033*sin(az),.0033*cos(az),.0069+.0022*cos(i+j))
+    petals.tube([c,end],.00035,0xf3d5b6,3)
+    petals.ball(end,[.00093,.00093,.00079],0xe8a434,4,3)
   }
-  petals.ball(c,[.006,.006,.005],0xebb757,7,4)
-  twig.ball(p(.43),[.007,.009,.032],i%2?0x738039:0x56653a,6,5)
+  petals.ball(c,[.003,.003,.003],0xe89a45,6,4)
+  const ink=K(i%2?0x738039:0x56653a)
+  twig.grid(4,8,(u,w)=>{
+    const side=.018*(u-.5)*Math.pow(sin(PI*w),.73),away=.024*w
+    return [p(.38).add(v(away*sin(a)+side*cos(a),away*cos(a)-side*sin(a),.043*w+.005*sin(PI*u))),ink,.756+.21*w+.187*sin(PI*u)]
+  },ink)
  }
  twig.bake(sprig,organic);petals.bake(sprig,paint)
  return sprig

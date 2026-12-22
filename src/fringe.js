@@ -1,7 +1,7 @@
 import {T,v,group,Shapes,K,cos,sin,PI,TAU,clamp,G,S,max,min,rand,lerp,paint,mesh} from './kit.js'
 export const horn=new T.MeshStandardMaterial({vertexColors:true,roughness:.388,metalness:.24,side:T.DoubleSide})
 export const petal=new T.MeshStandardMaterial({vertexColors:true,roughness:.56,side:T.DoubleSide})
-function sprig(root,id,where){
+export function sprig(root,id,where){
  let fore=id===16,pink=fore||id===13,side=fore?1:-1
  let shapes=new Shapes(),filigree=new Shapes()
  const R=rand(id*4197)

@@ -15,7 +15,7 @@ p.setDefaultTimeout(76000)
 let errors=[],network=[],warnings=[]
 p.on('pageerror',e=>{let msg=String(e.stack||e).slice(0,600);errors.push(msg);console.log('EXCEPTION',msg)})
 p.on('console',m=>{
- const msg=m.text().slice(-900)
+ const msg=m.type()==='error'?m.text().slice(0,2000):m.text().slice(-900)
  if(m.type()==='warning'&&!msg.includes('GPU stall')&&!msg.includes('GroupMarkerNotSet')){if(!warnings.includes(msg))console.log('warning',msg);warnings.push(msg)}
  if(m.type()==='error'){console.log('ERROR',msg);errors.push(msg)}
 })

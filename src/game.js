@@ -4,6 +4,9 @@ import {dawnAir,dawnWater} from './dawn-light.js'
 import {cadence} from './cadence.js'
 import {prepareLight} from './prelight.js'
 import {visibilityList,visibleRiver,updateVisible,onInlet} from './sightline.js'
+import {bindHost} from './elder-rig.js'
+import {performanceTrack} from './elder-voice.js'
+import lines from '../assets/company/dialogue.json'
 import {makeWardrobe} from './wardrobe.js'
 import {creekMist,airLight,channel,terrace,bankEdge,headwaters} from './headwaters.js'
 import {makeReader} from './reading.js'
@@ -20,7 +23,7 @@ import {branches} from './bough.js'
 import {limestone,corridor,wall,lastBend,tunnelCoord} from './limestone.js'
 import {floorFinish,meadowMap,plantGrass} from './undergrowth.js'
 import {foothills,twigs} from './grove.js'
-import {candidate,lens} from './closeup.js'
+import {candidate,lens,clear as clearPortrait} from './closeup.js'
 import {reactions} from './company.js'
 import {washHouse,fordSeat,rinse,washBlock,washGesture} from './riverside.js'
 import {meeting} from './courtyard.js'
@@ -32,12 +35,14 @@ import {stoneMaterial,leaflets,farLight,waymarks} from './rock.js'
 import {springBank,fallenFlowers} from './brook.js'
 import {fishingBoat,canopy} from './boat.js'
 import {bankTrees} from './trees.js'
+import {respondToWords} from './utterance.js'
 import {annotation,pick,replyGesture} from './encounter.js'
 import {fieldsAt,flowersAt,reap} from './harvest.js'
 import {banquetRoom,study,groundRoom} from './home.js'
 import {dog,rooster} from './farm.js'
 import {tailor} from './actor.js'
 import {palmSurface} from './skin.js'
+import {loadResidents} from './portrait.js'
 import {loadCast,decode,maps} from './kit.js'
 import {measure,surfaceReady} from './lod.js'
 import {villagePath} from './routes.js'
@@ -47,7 +52,12 @@ import * as T from 'three';import {GLTFLoader} from 'three/examples/jsm/loaders/
 ;(async()=>{
 const $=x=>document.getElementById(x),V=(...a)=>new T.Vector3(...a),C=x=>new T.Color(x),{sin,cos,exp,abs,PI,sqrt,max,min,pow}=Math,cl=x=>min(1,max(0,x)),S=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)},sq=x=>x*x
 let seed=397,r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),R=(a,b)=>a+(b-a)*r()
-const wardrobe=makeWardrobe(window.payload.tailor,window.payload.heads,matchMedia('(pointer:coarse)').matches)
+const wardrobe=makeWardrobe(window.payload.tailor,window.payload.heads,matchMedia('(pointer:coarse)').matches,!!window.payload.elderRig)
+const scripted=performanceTrack(window.payload.dialogue,!!window.capture&&!window.testAudio)
+const neighbours=performanceTrack(window.payload.lines,!!window.capture&&!window.testAudio,lines)
+delete window.payload.lines
+let speakingTo=null,visitMode=null,answeredOutside=-1
+delete window.payload.dialogue
 delete window.payload.tailor
 const gl=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'}),cam=new T.PerspectiveCamera(68,1,.055,900),scene=new T.Scene()
 document.body.append(gl.domElement);gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap
@@ -75,7 +85,11 @@ function height(x,y){return 13-12.3*S(-2,32,y)+.085*sin(x*.84+y)*cos(.57*y)+S(26
 $('loading').textContent='正在载入山林与溪水'
 let model=await new GLTFLoader().parseAsync(decode('land').buffer,'')
 $('loading').textContent='正在载入村民与衣饰'
-await loadCast();palmSurface();delete window.payload.vista
+const [elderModel]=await Promise.all([
+   new GLTFLoader().parseAsync(decode('elderRig').buffer,'').then(g=>g.scene),
+   loadCast(),loadResidents()
+])
+palmSurface();delete window.payload.vista
 // Keep browser JPEG decoding and mip generation inside the loading screen.
 // The first close-up should not pay for all four skin maps at once.
 for(const tex of Object.values(maps))gl.initTexture(tex)
@@ -281,16 +295,25 @@ let following=null,restoreAngle=null,lensMove=null
 let closeView=null,nearFace=null,recheck=-1
 const gazeControl=$('portrait')
 function updateGazeButton(a){
- const active=!!closeView
- if(nearFace===a&&gazeControl.getAttribute('aria-pressed')===String(active))return
+ const visit=visitMode?.a===a
+ const active=!!closeView&&!(visit&&visitMode?.wide)
+ const label=active?(visit?'看动作':'还原视野'):'近看神情'
+ if(nearFace===a&&gazeControl.getAttribute('aria-pressed')===String(active)&&gazeControl.querySelector('span').textContent===label)return
  nearFace=a
  gazeControl.classList.toggle('near',!!a)
  gazeControl.setAttribute('aria-pressed',String(active))
- gazeControl.querySelector('span').textContent=active?'还原视野':'近看神情'
- gazeControl.title=active?'还原视野  C':a?'近看'+a.avatar.spec.name+'  C':'近看神情  C'
- gazeControl.setAttribute('aria-label',active?'还原视野':a?'近看神情，'+a.avatar.spec.name:'近看神情')
+ gazeControl.querySelector('span').textContent=label
+ gazeControl.title=active?label+'  C':a?'近看'+a.avatar.spec.name+'  C':'近看神情  C'
+ gazeControl.setAttribute('aria-label',active?label:a?'近看神情，'+a.avatar.spec.name:'近看神情')
 }
 function examine(a){
+ if(closeView&&visitMode&&closeView.a===visitMode.a){
+   visitMode.wide=!visitMode.wide
+   visitMode.watched=false
+   visitMode.resumed=null
+   updateGazeButton(visitMode.a)
+   return
+ }
  if(closeView){turnZoom(1);return}
  if(!a||afloat||moving)return
  restoreAngle??={x:yaw,y:pitch}
@@ -306,13 +329,16 @@ function examine(a){
 function faceCamera(dt){
  if(closeView){
   const base=cam.fov*zoom
-  const q=closeView.follow(dt,base)
+  const q=closeView.follow(dt,base,!!visitMode?.wide,!!visitMode)
   if(q){
     ;[yaw,pitch,zoom]=q
     zoomGoal=max(zoom,1.57)
     cam.rotation.set(pitch,yaw,0,'YXZ')
     cam.fov=base/zoom;cam.updateProjectionMatrix()
-  }else turnZoom(1)
+  }else{
+    if(visitMode)visitMode.retry=t+.823
+    turnZoom(1)
+  }
  }
  if(!closeView&&t>=recheck){
    cam.updateMatrixWorld(true)
@@ -403,6 +429,7 @@ new ResizeObserver(()=>{
  $('hud').style.setProperty('--copy',h+'px')
 }).observe($('readout'))
 function clearReply(){
+ if(!visitMode)endGreeting()
  replyTime=-20;targetId=null
  $('reply').classList.remove('shown')
 }
@@ -417,6 +444,7 @@ function hail(X,Y,coarse=false){
  const a=afloat?null:pick(cam,actors,animals,rooms,X,Y,coarse)
  recheck=-1
  if(closeView&&a&&a!==closeView.a)turnZoom(1)
+ if(visitMode&&(!a||a!==visitMode.a))leaveFaces()
  if(!a){
    const note=quiet||closeView?null:readPlace.at(X,Y,coarse,idx,!afloat&&onOuterBank(idx)?crossingLost.root:null)
    if(note)showReply('scene',...note)
@@ -426,6 +454,14 @@ function hail(X,Y,coarse=false){
  if(moving)stop()
  if(a.role&&zoomGoal>1.04){following=a;restoreAngle??={x:yaw,y:pitch}}
  let dog=a.role?null:!!a.tail
+ // Keep the interaction independent of the body animation's cooldown.
+ // While he is speaking, tapping reads the original phrase without cutting audio.
+ if(a===visitMode?.a){speakHere(true);return}
+ if(a.id===0&&idx>=10&&idx<=15&&!scripted.playing){
+    if(idx===10&&scripted.last==='ask')giveAnswer()
+    else hearHost()
+    return
+ }
  // A second tap during the same greeting refreshes the reading card
  // without restarting a raised hand from the resting pose.
  if(t>=(a.talkUntil??-1)){
@@ -437,7 +473,6 @@ function hail(X,Y,coarse=false){
       if(t>stopAtBridge){spokenAt=t;passedAt=-99}
       stopAtBridge=max(stopAtBridge,t+2.835)
    }
-   if(idx===10&&a.id===0)giveAnswer()
    if(!a.role){
       // The paws finish the current stride before the animal faces the
       // visitor. Stop the orbit here even if steering had displaced it.
@@ -447,6 +482,10 @@ function hail(X,Y,coarse=false){
       animalSound(a)
    }
  }
+ if(a.role&&a.id>0){
+    if(visitMode)leaveFaces()
+    greet(a,!scripted.muted)
+ }
  if(a.id===3&&idx<=10){showReply(3,'溪边浣衣人',9,'其中往来种作','“种作”指耕种劳作。溪畔浣衣是依据村居生活补写的场景。');return}
  showReply(a.id??(dog?'dog':'hen'),dog==null?a.avatar.spec.name:dog?'黄犬':'村鸡',...annotation(a.id,idx,dog))
 }
@@ -455,6 +494,11 @@ function showReply(target,who,line,quote,comment){
  $('who').textContent=who
  $('phrase').textContent=quote
  $('meaning').textContent=comment
+ const text=typeof target==='number'&&target>0&&target<19&&speakingTo?.id===target?lines[voiceKey(target)]?.text:''
+ $('streetLine').hidden=!text
+ $('streetLine').textContent=text?'「'+text+'」':''
+ $('streetVoice').hidden=!text
+ $('streetVoice').textContent=scripted.muted?'听对白':'再听一次'
  if(notes&&innerWidth<601){notes=false;show()}
  $('reply').classList.add('shown')
 }
@@ -472,7 +516,7 @@ el.onpointermove=e=>{
  drag.x=e.clientX;drag.y=e.clientY;drag.path+=Math.hypot(dx,dy)
  if(drag.etch){trail.draw(cam,drag.etch,e.clientX,e.clientY);return}
  if(trail.editing||drag.path<4)return
- stop();faceStream=false;if(closeView)turnZoom(1);following=restoreAngle=null;freeLook=true
+ leaveFaces();stop();faceStream=false;if(closeView)turnZoom(1);following=restoreAngle=null;freeLook=true
  const k=(e.pointerType==='touch'?.0051:.0042)/zoom
  yaw-=dx*k;pitch=min(1.23,max(-1.25,pitch-dy*k))
 }
@@ -483,7 +527,7 @@ el.onpointerup=e=>{
 }
 el.onpointercancel=el.onlostpointercapture=e=>{if(e.pointerId===drag?.pointer)drag=null}
 el.onwheel=e=>{if(!e.ctrlKey&&!panel.open){e.preventDefault();turnZoom(closeView?1:zoomGoal*Math.exp(-.00179*e.deltaY))}}
-stick.onpointerdown=e=>{stop();stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
+stick.onpointerdown=e=>{leaveFaces();stop();stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
 stick.onpointermove=e=>{
  if(!stick.hasPointerCapture(e.pointerId))return
  const b=stick.getBoundingClientRect(),rx=e.clientX-b.x-b.width*.5,ry=b.y+b.height*.5-e.clientY
@@ -502,7 +546,7 @@ function soundLabel(on){
  b.classList.toggle('off',!on)
  b.classList.toggle('engaged',on)
  b.setAttribute('aria-pressed',String(on))
- b.title=on?'关闭山音':'开启山音'
+ b.title=on?'关闭声音和对白':'开启声音和对白'
 }
 let ac,soundBed=null
 function petState(a){return {x:a.root.position.x,z:a.root.position.z,dog:!!a.tail,bird:a.n}}
@@ -519,7 +563,7 @@ function earshot(){
   inner:afloat?0:fx.uniforms.inside.value,
   over:!afloat&&!onOuterBank(idx)&&abs(X)<2.21&&D>34.66&&D<51.69,
   shore:idx===20&&abs(X+17)<.89&&D>31.026,
-  hen,dog}
+  hen,dog,elderStep:idx>=10&&idx<=11&&host.root.visible&&host.avatar?.footfall&&t-host.avatar.footfall.t<.13?host.avatar.footfall:null}
 }
 function signal(sound){
  if(!sound)return
@@ -534,17 +578,20 @@ function walkSound(){
 }
 function shut(){
  const ctx=ac;ac=null;soundLabel(false)
+ scripted.detach();neighbours.detach();speakingTo=null
  const loaded=!!soundBed
  soundBed?.close();soundBed=null
  if(ctx)setTimeout(()=>{if(ctx.state!=='closed')ctx.close().catch(()=>{})},loaded?196:0)
 }
-$('sound').onclick=async()=>{
- if(ac)return shut()
+$('sound').onclick=()=>ac?shut():wakeSound()
+async function wakeSound(){
+ if(ac){if(ac.state==='suspended')ac.resume().catch(()=>{});return}
  let ctx
  try{
    ctx=ac=new AudioContext()
    soundLabel(true)
    const waking=ctx.resume()
+   scripted.attach(ctx);neighbours.attach(ctx)
    const mix=await ambient(ctx)
    await waking
    if(ctx===ac&&mix){soundBed=mix;walkSound()}
@@ -554,7 +601,7 @@ $('sound').onclick=async()=>{
 }
 document.addEventListener('visibilitychange',()=>{
  if(!ac||ac.state==='closed')return
- const op=document.hidden?ac.suspend():ac.resume()
+ const op=document.hidden||panel.open?ac.suspend():ac.resume()
  op?.catch(()=>{})
 })
 const rt=new T.WebGLRenderTarget(2,2,{depthTexture:new T.DepthTexture(2,2),samples:0,type:gl.extensions.has("EXT_color_buffer_float")?T.HalfFloatType:T.UnsignedByteType}),post=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -589,6 +636,9 @@ void main(){
  }
  col=mix(col,balanced,edge*(lean?.63:.41)*(1.-.437*skinPass-.494*cornea));
  float human=1.-smoothstep(.61,.896,texture2D(colorT,u).a);
+ // Antialias only the fibre coverage encoded by the fitted elder.
+ float fibre=1.-smoothstep(.006,.019,abs(tag-.505));
+ col=mix(col,(l+r+top+bot)*.25,fibre*.52);
  // Limit one-pixel hot spots where folded cloth turns back onto itself.
  col=mix(col,min(col,.013+1.31*max(max(l,r),max(top,bot))),human*(.82-.801*cornea));
  col*=1.-nearShade(u,z,f)*vec3(1.,.949,.834)*(1.-.849*human);
@@ -1068,7 +1118,7 @@ cloth.onBeforeCompile=s=>{
 function fitResident(a,onePart=false){
  if(a.avatar)return
  const started=performance.now()
- a.fitting??=tailor(a.root,a.id,a.size,wardrobe.claim(a.id))
+ a.fitting??=tailor(a.root,a.id,a.size,wardrobe.claim(a.id),a.id===0)
  let next=a.fitting.next()
  if(!onePart)while(!next.done)next=a.fitting.next()
  const elapsed=performance.now()-started
@@ -1076,7 +1126,8 @@ function fitResident(a,onePart=false){
  a.maxStep=max(a.maxStep||0,elapsed)
  if(next.done){
     a.avatar=next.value
-    a.avatar.detail=measure(a.avatar.rig)
+    if(a.id===0)bindHost(a.avatar,elderModel,scripted)
+    else a.avatar.detail=measure(a.avatar.rig)
     a.fitting=null
     wardrobe.stats.assembled.push([a.id,+a.timeSpent.toFixed(1),+a.maxStep.toFixed(1)])
  }
@@ -1288,7 +1339,7 @@ function drawPassage(){
 }
 
 let epoch=0,legStart=0
-const storyCams={9:[0,50.895,0,-.277],10:[.009,54.759,.007,-.215],11:[0,62.07,0,-.175],12:[-.29,63.55,.782,-.118],13:[.03,63.773,.009,-.134],14:[.28,63.67,-.744,-.139],15:[0,59.56,0,-.06],17:[-13,88.489,0,-.127],18:[-8.53,27.364,.078,-.133],19:[17,76.67,0,-.169],20:[-17.05,30.123,.0027,-.137]}
+const storyCams={9:[0,50.895,0,-.277],10:[.009,54.759,.007,-.215],11:[0,62.07,0,-.175],12:[-.604,63.636,-.178,-.139],13:[.03,63.773,.009,-.134],14:[.581,63.648,.192,-.133],15:[0,59.56,0,-.06],17:[-13,88.489,0,-.127],18:[-8.53,27.364,.078,-.133],19:[17,76.67,0,-.169],20:[-17.05,30.123,.0027,-.137]}
 const captions={9:'田间 · 鸡犬相闻',10:'村口 · 初见渔人',11:'民居 · 设酒相迎',12:'民居 · 追忆先世',13:'民居 · 问今何世',14:'民居 · 闻者叹惋',15:'门前 · 临别叮嘱',17:'郡署 · 太守遣人',18:'溪畔 · 随行迷路',19:'南阳 · 欣然规往',20:'渡口 · 无人问津'}
 function active(a){
  return a.role==='host'&&idx>=10&&idx<=15||a.role==='judge'&&idx===17||a.role==='scholar'&&idx===19||a.role==='search'&&idx===18||a.role==='dinner'&&(idx===14||a.id===3&&idx===12)
@@ -1297,8 +1348,8 @@ function placePlayer(i){
  let q=storyCams[i];if(!q)return
  ;[x,d,yaw,pitch]=q
  const narrow=1-S(.61,1.19,cam.aspect)
- if(i===12)yaw+=.064*narrow
- if(i===14)yaw-=.108*narrow
+ if(i===12)yaw-=.052*narrow
+ if(i===14)yaw+=.033*narrow
  if(i===9)pitch-=.124*narrow
  if(i===18)yaw+=.223*narrow
  if(i===18){
@@ -1330,11 +1381,15 @@ function basketPath(clock){
 }
 let checking=false,escort=null,bridgeClock=0,stopAtBridge=-99,spokenAt=-99,passedAt=-99
 const dispatch=new T.CatmullRomCurve3([[-2.159,91.783],[-2.158,91.17],[-2.06,90.588],[-1.53,90.15],[-.947,89.597],[-.87,88.656],[-.818,87.47],[-.526,86.418],[.376,85.13]].map(([x,d])=>V(x,d,0)),false,'centripetal')
-const hostRoute=new T.CatmullRomCurve3([[0,56.67],[0,60.35],[0,61.99],[-.39,62.56],[-2.31,62.76],[-2.99,63.06],[-3.01,65.77],[-2.63,66.26],[-1.1,66.34],[0,66.21]].map(([x,y])=>V(x,y,0)),false,'centripetal')
+const turnTime=1.812,walkInside=14.41,seatApproach=.367
+const hostRoute=new T.CatmullRomCurve3([[0,56.67],[0,60.35],[0,61.99],[-.39,62.56],[-2.31,62.76],[-2.99,63.06],[-3.01,65.77],[-2.61,66.265],[-1.509,66.34],[-.824,66.166],[-.482,65.891],[-.23,65.843],[0,65.843]].map(([x,y])=>V(x,y,0)),false,'centripetal')
 function jog(a,X,D,vx,vy,walkRate,dt){
  let {id,root,role,size,kind}=a,Y=floorAt(X,D),dist=Math.hypot(x-X,d-D)
- const reply=replyGesture(a,t,dist)
- const theta=Math.atan2(x-X,D-d),elapsed=moving?.approach?0:t-epoch
+ // The feet wait for the entire exchange. A hand or bow comes to rest
+ // between phrases even if the visitor stays there indefinitely.
+ const attend=replyGesture(a,t,dist)
+ const reply=attend*(id===0?1:1-.895*S(1.42,2.95,t-(a.calledAt??-20)))
+ const theta=Math.atan2(x-X,D-d),elapsed=moving?.approach?0:visitMode?.a.id===6?min(3.27,t-epoch):t-epoch
  const fresh=a.wasHidden||a.step<0||a.step!==idx&&Math.hypot(root.position.x-X,D+root.position.z)>1.42
  if(!fresh&&dt>.0005){
   let measured=Math.hypot(root.position.x-X,root.position.z+D)/dt
@@ -1385,7 +1440,7 @@ function jog(a,X,D,vx,vy,walkRate,dt){
  // The head turns before the shoulders. Seated people keep their weight on the chair.
  let diff=diffAngle(theta,angle)
  if(!seated&&resting&&dist<4.45&&['host','welcome'].includes(role))angle+=max(-.84,min(.84,diff))*.72*(1-S(2.46,4.45,dist))
- if(reply>0&&!seated&&role!=='bridge'&&!escort){
+ if(attend>0&&!seated&&role!=='bridge'&&!escort){
    let amt=role==='walk'?1:.58
    let delta=diffAngle(theta,angle)
    if(role==='walk'){
@@ -1393,9 +1448,9 @@ function jog(a,X,D,vx,vy,walkRate,dt){
      // Finish turning back to the path just before the next foot leaves.
      amt*=1-S(.97,.17,a.talkUntil-t)
    }
-   angle+=reply*amt*max(-2.96,min(2.96,delta))
+   angle+=attend*amt*max(-2.96,min(2.96,delta))
  }
- if(role==='walk'&&reply<.017&&a.course!=null&&!fresh){
+ if(role==='walk'&&attend<.017&&a.course!=null&&!fresh){
    // Keep looking up the path through the last small correction step.
    const diff=diffAngle(angle,a.course)
    angle=a.course+diff*S(.106,.527,walkRate)
@@ -1440,7 +1495,7 @@ function jog(a,X,D,vx,vy,walkRate,dt){
  a.away=false;a.renderTime=t
  let interest=max(engaged?.82:0,near,a===closeView?.a?.917:0)*canSee
  if(!resting)interest*=.61
- interest=max(interest,reply*canSee)
+ interest=max(interest,attend*canSee)
  if(seated&&role==='dinner'&&!engaged)interest*=.56
  let attention=max(-.66,min(.66,sight))*interest
  if(!engaged&&seated&&role==='dinner')attention+=X<0?.21:-.18
@@ -1495,7 +1550,7 @@ function jog(a,X,D,vx,vy,walkRate,dt){
    tilt=.042+.068*S(.39,.97,sin(.92*t+.93))
    voice=.45*S(.22,.81,-sin(.92*t))
  }
- const work=role==='walk'?(a.work||0)*(1-reply):0
+ const work=role==='walk'?(a.work||0)*(1-attend):0
  if(work>0){
   // The gaze anticipates a task or rests momentarily on a companion.
   const localTilt=id===16?.183:id===12?.384:id===15?-.048:id===13?.217:id===18?.101:.065
@@ -1508,8 +1563,8 @@ function jog(a,X,D,vx,vy,walkRate,dt){
    voice=.77*gesture(.37,4.4)
  }
  if(id===1&&reply>0)bow=.433*reply
- const action=reactions(id,idx,elapsed,t,reply,escort,Math.min(1,walkRate/.59),dist,work)
- gathering.respond(id,a,action,t,a.turn,X,D,Math.min(1,walkRate/.59),reply)
+ const action=reactions(id,idx,elapsed,t,attend,escort,Math.min(1,walkRate/.59),dist,work)
+ gathering.respond(id,a,action,t,a.turn,X,D,Math.min(1,walkRate/.59),attend)
  if(a.sceneTask==='gather'&&walkRate<.236||a.sceneTask==='peek'){
    const toward=max(-.61,min(.61,sight))
    interest=max(interest,.861*canSee)
@@ -1560,38 +1615,97 @@ function jog(a,X,D,vx,vy,walkRate,dt){
    if(role==='host'&&!seated&&!escort)bow=max(bow,reply)
    else if([2,4,5,9,10,11,12,13,14,15,16].includes(id))wave=max(wave,reply*(kind==='kid'||id===16?.987:.76))
  }
- if(role==='walk'&&(kind==='kid'||id===16)){
+ const phoneme=id!==0&&a===speakingTo&&neighbours.playing?neighbours.sample():null
+ const word=phoneme?respondToWords(phoneme,lines[phoneme.name]):null
+ // In the fog the two men are trying to recover a trail. Suppress the
+ // customary greeting smile and let their eyes search across the water.
+ if(role==='search'){
+    action.smile-=(id===10?.279:.226)*(.37+.63*interest)+.123*reply
+    action.think+=.109*interest
+ }
+ if(visitMode?.a===a&&a.role==='walk')wave*=1-.98*S(1.56,2.791,t-a.calledAt)
+ if(word){
+    action.smile+=word.smile;action.brows+=word.brows;action.roll+=word.roll
+    action.turn+=word.turn;action.lean+=word.lean;action.think+=word.think
+    action.words=word
+    wave=max(wave*.397,word.hand*(1-S(.04,.497,walkRate)))
+ }
+ if(id===11||id===12||id===13||id===16){
+   // The prop stays in the gripping palm. Keep the separate reach,
+   // measuring and framing envelopes continuous on a skipped line.
+   const cue=a.phrase??={prepare:0,stretch:0,room:0}
+   const ready=id===16&&visitMode?.a===a&&visitMode.pending&&!scripted.muted
+   if(word||ready){cue.endAt=null;cue.seen=t}
+   else if(!cue.endAt&&t-cue.seen<.25){
+     cue.endAt=t
+     cue.endPose=[cue.prepare,cue.stretch,cue.room]
+   }
+   for(const [j,k] of ['prepare','stretch','room'].entries()){
+     const goal=ready&&k==='room'?1:word?.[k]||0
+     const rate=k==='room'?(goal>cue[k]?5.89:3.08):goal>cue[k]?13.18:9.61
+     const elapsed=t-cue.endAt
+     // A finished sentence releases the hands before the face is
+     // reframed. No jump in zoom velocity at the end of the audio.
+     if(!reset&&cue.endAt&&elapsed<1.65){
+       cue[k]=cue.endPose[j]*(1-S(j===2?.32:j===0?.105:.013,j===2?1.616:j===0?.89:.675,elapsed))
+     }else if(reset)cue[k]=goal
+     else{
+       const change=(goal-cue[k])*(1-exp(-rate*deltaTime))
+       cue[k]+=k==='room'?max(-1.33*deltaTime,min(1.47*deltaTime,change)):change
+     }
+   }
+   action.show=cue
+ }
+ // The wave that brings the visitor closer must not snap into the
+ // first viseme's hand target when the AudioBuffer starts or stops.
+ if(id!==0){
    let prev=a.handCue??0
-   let speed=kind==='kid'?1.768:1.339
-   let step=speed*deltaTime
-   a.handCue=reset?0:prev+max(-step,min(step,(wave-prev)*(1-exp(-7.14*deltaTime))))
+   const speed=kind==='kid'?1.647:id===9||id===17?1.236:1.418
+   const step=speed*deltaTime
+   a.handCue=reset?0:prev+max(-step,min(step,(wave-prev)*(1-exp(-7.418*deltaTime))))
    wave=a.handCue
  }
  // Pass the world-space eye target, with gaze released for a bow,
  // conversation across the table or a task in progress.
  const eyeLock=interest*canSee*(1-action.drop)*(1-.966*bow)*(1-.86*work)*(id===8?S(.7,1.99,elapsed):1)
- const rinseStage=washing?rinse(t,reply):null
+ const rinseStage=washing?rinse(t,attend):null
  if(washing){
     washGesture(action,t,rinseStage,max(-1,min(1,sight)))
-    tilt=action.down+reply*max(-.231,min(.19,Math.atan2(eye-target,max(.74,dist))))
-    attention=action.glance+reply*max(-.757,min(.757,sight))
+    tilt=action.down+attend*max(-.231,min(.19,Math.atan2(eye-target,max(.74,dist))))
+    attention=action.glance+attend*max(-.757,min(.757,sight))
     voice=.36*reply
     wave=0
  }
+ if(id!==0&&(scripted.playing||neighbours.playing))voice=0
+ if(phoneme){
+   voice=phoneme.amp*.524
+   if(a.turn!=null&&canSee>.31){
+     const listen=S(.05,.584,phoneme.sec)*(1-S(.48,1.13,abs(sight)))
+     attention+=(cl(sight/.74*.5+.5)*1.48-.74-attention)*.48*listen
+   }
+ }
+ if(word){
+   attention+=word.head
+   tilt+=word.tilt
+ }
+ if(id!==0&&visitMode?.a===a&&!phoneme)voice=0
  const thought=role==='search'?.413:role==='judge'?.146:idx===14?.243*interest:role==='scholar'?.181:work*.091
  avatar.detail(a===closeView?.a?0:dist/(size*(closeView?1:min(1.927,zoom))))
- avatar.update({X,D,Y,viewer:cam.position,rinse:rinseStage,eyeLock:washing?reply*canSee:eyeLock,closeAge:closeView?.a===a?t-a.focusStart:-1,escort:!!escort,action,thought:action.think+thought,reply,work,workTime:a.restLength-a.pause,age:elapsed,scene:idx,angle:a.turn,floor:floorAt,time:t,dt:deltaTime,dist:a===closeView?.a?min(2.85,dist):dist,velocity:walkRate,attention,tilt,bow,speaks:voice,seated,reset,gesture:wave})
+ avatar.update({X,D,Y,phoneme,viewer:cam.position,rinse:rinseStage,eyeLock:washing?attend*canSee:eyeLock,closeAge:closeView?.a===a?t-a.focusStart:-1,escort:!!escort,seatApproach,action,thought:action.think+thought,reply,work,workTime:a.restLength-a.pause,age:elapsed,scene:idx,angle:a.turn,floor:floorAt,time:t,dt:deltaTime,dist:a===closeView?.a?min(2.85,dist):dist,velocity:walkRate,attention,tilt,bow,speaks:voice,seated,reset,gesture:wave})
 }
 function townTime(dt){
  if(!checking&&!onOuterBank(idx)){grassInWind(x,d,t,false);marginBamboo.tick(x,d,t);tendFields(x,d,t);for(let room of interiors)room.tick(t,Math.hypot(x-room.X,d-room.D))}
- let elapsed=moving?.approach?0:t-epoch,atFog=idx===18||idx===20
+ let elapsed=moving?.approach?0:visitMode?.a.id===6?min(3.27,t-epoch):t-epoch,atFog=idx===18||idx===20
  scene.fog.color.set(atFog?0xa9bfc5:0x94a5a0);scene.fog.density=atFog?(idx===18?.034:.032):idx===19?.016:.00536
  sky.material.uniforms.mist.value=atFog?.90:0;fx.uniforms.shine.value=0
  if(atFog){sun.intensity=1.123;skyLight.intensity=1.821;fill.intensity=.745}
  for(let room of rooms)room.base.visible=room===rooms[0]||!atFog
  life.visible=!afloat
  gathering.tick(dt,t,idx,x,d,actors,animals)
- if(!checking&&idx===10)updateInvitation()
+ if(!checking){
+   updateGreeting()
+   if(idx>=10&&idx<=15)updateInvitation()
+ }
  for(let a of actors){
  let {X,D,root,role,phase}=a,vx=0,vy=-1,speed=0
  let appear=!atFog||role==='search'&&idx===18
@@ -1601,7 +1715,7 @@ function townTime(dt){
  if(role==='host'&&idx===15)D=61.07
  if(role==='host'&&idx>=11&&idx<=14){
   if(escort){
-   let pathTime=cl((escort.age-1.202)/escort.dur)
+   let pathTime=cl((escort.age-turnTime)/escort.dur)
    const ramp=.076
    let u=(pathTime<ramp?.5*sq(pathTime)/ramp:pathTime>1-ramp?1-ramp-.5*sq(1-pathTime)/ramp:pathTime-.5*ramp)/(1-ramp)
    let p=hostRoute.getPointAt(u),tangent=hostRoute.getTangentAt(min(.999,u+.018))
@@ -1612,12 +1726,14 @@ function townTime(dt){
    const safe=Math.hypot(p.x-x,p.y-d)>.738||moving||u===0
    if(safe)escort.age+=dt
    X=p.x;D=p.y;vx=tangent.x;vy=tangent.y
-   let towardGuest=S(.977,.9998,u),direction=Math.atan2(vx,-vy)
+   let towardGuest=S(.97,.9998,u),direction=Math.atan2(vx,-vy)
+   // Make eye contact before the first turning step.
+   if(escort.age<turnTime+.37)direction=PI*S(.253,1.597,escort.age)
    // Settle toward the table before sitting.
    direction+=diffAngle(0,direction)*towardGuest
    vx=sin(direction);vy=-cos(direction)
    speed=safe&&u>0?hostRoute.getLength()/escort.dur:0
-   if(u>=.99999){speed=0;if(escort.age>=1.202+escort.dur+.191)escort=null}
+   if(u>=.99999){speed=0;if(escort.age>=turnTime+escort.dur+.179){escort=null;X=0;D=66.21}}
   }else{X=0;D=66.21}
  }
  if(role==='host'&&idx<11){
@@ -1683,7 +1799,7 @@ function townTime(dt){
  }
  if(role==='guard'&&idx===17){
   if(a.id===6){
-    const u=cl((elapsed-2.687)/6.46),r=.122
+    const u=visitMode?.a.id===6?0:cl((elapsed-2.687)/6.46),r=.122
     const pace=(u<r?.5*u*u/r:u<1-r?u-.5*r:1-r-.5*sq(1-u)/r)/(1-r)
     const h=dispatch.getPointAt(pace),dir=dispatch.getTangentAt(min(.999,pace+.037))
     X=-13+h.x;D=h.y;vx=dir.x;vy=dir.y;speed=u>0&&u<1?1.06:0
@@ -1888,8 +2004,40 @@ function steer(a,X,D,dt,r,cap){
      }
    }
  }else a.aisle=0
+ // A conversation takes a little space. Route passing figures around
+ // the actual segment between visitor and speaker. Both endpoints move,
+ // so an already encroaching character must be able to step *out*.
+ let conversationalGap=null
+ const speaker=visitMode?.a||(neighbours.playing?speakingTo:scripted.playing?host:null)
+ if(speaker&&speaker!==a&&speaker.root.visible&&a.role==='walk'){
+    const sx=speaker.root.position.x-x,sd=-speaker.root.position.z-d
+    const L=Math.hypot(sx,sd),ux=sx/L,ud=sd/L
+    if(L>.62&&L<6.5){
+      const capsule=(u,v)=>{
+        const offset=max(.087,min(L+.499,(u-x)*ux+(v-d)*ud))
+        return sq(u-x-offset*ux)+sq(v-d-offset*ud)
+      }
+      const need=r+.241
+      const prior=a.pos&&!a.wasHidden?capsule(a.pos[0],a.pos[1]):1e4
+      const minimum=min(sq(need),max(0,prior-.000009))
+      conversationalGap=(u,v)=>capsule(u,v)>=minimum
+      const sidePos=(u,v)=>(u-x)*ud-(v-d)*ux
+      const line=(X-x)*ux+(D-d)*ud
+      if(line>-.121&&line<L+1.024&&Math.abs(sidePos(X,D))<need+.289){
+         const side=Math.sign(a.pos&&!a.wasHidden?sidePos(a.pos[0],a.pos[1]):sidePos(X,D))||1
+         const sway=max(0,need+.179-side*sidePos(X,D))*(1-S(L+.478,L+1.024,line))
+         X+=ud*side*sway
+         D-=ux*side*sway
+         if(a.intention&&prior<sq(need+.321)){
+           const crossing=min(0,side*(a.intention[0]*ud-a.intention[1]*ux))
+           a.intention[0]-=side*crossing*ud
+           a.intention[1]+=side*crossing*ux
+         }
+      }
+    }
+ }
  const present=[...actors,...animals].filter(b=>b!==a&&b.root.visible)
- let clear=(u,v)=>!fixedBlock(u,v)&&!furniture(u,v)&&sq(u-x)+sq(v-d)>sq(max(.581,r+.336))&&
+ let clear=(u,v)=>(!conversationalGap||conversationalGap(u,v))&&!fixedBlock(u,v)&&!furniture(u,v)&&sq(u-x)+sq(v-d)>sq(max(.581,r+.336))&&
  !present.some(b=>sq(u-b.root.position.x)+sq(v+b.root.position.z)<sq(r+(b.radius||.37)+.04))
  if(!a.pos||(a.wasHidden||a.lastScene!==idx)&&!clear(...a.pos)||Math.hypot(X-a.pos[0],D-a.pos[1])>4&&(a.lastScene!==idx||a.wasHidden)){
  a.lastScene=idx;a.pos=null;a.momentum=a.bypass=a.guidance=null
@@ -1946,22 +2094,63 @@ const hud=$('hud')
 let vistaKey=NaN,awaitLight=false,glimpse=-999
 const hostQuestion=$('hostQuestion')
 let hintStep=-1,answered=-999
-function giveAnswer(){
-  if(idx!==10)return
-  gathering.tell(t)
-  answered=t
-  updateInvitation()
+const hostButton=$('playHost'),answerButton=$('answerHost')
+function sayNow(){
+ return idx===10?'ask':idx===11?(escort?(escort.age<4.46?'lead':'threshold'):'drink'):({12:'history',13:'when',14:'sigh',15:'farewell'})[idx]
 }
-$('answerHost').onclick=()=>{clearReply();giveAnswer()}
+function hearHost(){
+ endGreeting()
+ const line=sayNow()
+ if(!line)return
+ clearReply()
+ if(!scripted.active)wakeSound()
+ if(line==='ask')answered=-999
+ if(scripted.active)scripted.begin(line,t)
+ hintStep=-1
+ updateInvitation()
+}
+function giveAnswer(){
+ endGreeting()
+ if(idx!==10)return
+ clearReply()
+ if(!scripted.active)wakeSound()
+ gathering.tell(t)
+ answered=t
+ scripted.begin('reply',t)
+ hintStep=-1
+ updateInvitation()
+}
+answerButton.onclick=giveAnswer
+hostButton.onclick=hearHost
 function updateInvitation(){
- const elapsed=t-answered
- const nearby=idx===10&&!moving&&Math.hypot(x,d-56.64)<4.397&&!notes&&targetId==null
- const mode=!nearby||t-epoch<2.73||elapsed>=6.364&&answered>=0?0:elapsed<3.65?2:elapsed<6.364?3:1
- if(mode===hintStep)return
- hintStep=mode;hostQuestion.hidden=!mode
+ const distTo=Math.hypot(x-host.root.position.x,d+host.root.position.z)
+ scripted.tick(t,distTo)
+ const line=sayNow(),age=moving?.approach?0:t-epoch
+ const near=host.root.visible&&distTo<(idx===10?4.71:8.28)
+ const available=!!line&&(near||!!escort)&&!moving?.approach&&!visitMode&&!speakingTo
+ const after=idx===10?1.71:line==='lead'?.083:line==='threshold'?0:idx===15?1.03:.48
+ const settled=line!=='drink'||!moving&&!escort
+ if(available&&answeredOutside!==idx&&settled&&age>after&&scripted.enabled()&&!scripted.playing&&
+       (!scripted.last||line==='threshold'&&scripted.last==='lead'||line==='drink'&&(scripted.last==='lead'||scripted.last==='threshold')))scripted.begin(line,t)
+ const playing=scripted.playing
+ const ready=scripted.enabled()
+ const mode=!available||notes||targetId!=null||!settled&&!playing?0:
+         !scripted.active?1:!ready?2:playing?3:scripted.last==='ask'?4:
+         scripted.last&&!['lead','threshold'].includes(scripted.last)?5:0
+ const text=mode===3?scripted.caption(playing):mode===4?'客从何来呀？':''
+ const tag=[mode,text,playing,line].join('|')
+ if(hintStep===tag)return
+ hintStep=tag
+ hostQuestion.hidden=!mode
  if(!mode)return
- $('answerHost').hidden=mode!==1
- $('voiceLine').textContent=['','村老　客从何来？','渔人　我从武陵来，沿着溪水，走到了这里。','村老　请到家中一叙。'][mode]
+ hostQuestion.classList.toggle('listen',mode===1)
+ hostQuestion.classList.toggle('finished',mode===4)
+ hostQuestion.classList.toggle('playing',mode===3)
+ answerButton.hidden=mode!==4
+ hostButton.hidden=mode===2||mode===3
+ hostButton.textContent=mode===1?(idx===10?'听村老说话':'开启对白'):mode===5&&idx===10?'再聊一次':'重听'
+ hostQuestion.querySelector('small').textContent=mode===3?(playing==='reply'?'情境对白 · 渔人':'情境对白 · 村老'):mode===4?'村老':(scripted.failed?'情境演绎':'情境对白')
+ $('voiceLine').textContent=mode===2?'正在准备对白…':text
 }
 function endVista(){
  if(!hud.classList.contains("emerging"))return
@@ -2027,7 +2216,7 @@ function show(){
  const guide=touchUI?(afloat?'摇杆划船 · 滑动环顾':'摇杆行走 · 滑动环顾'):(afloat?'WASD 划船 · 拖动环顾':'WASD 行走 · 拖动环顾')
  $('sub').textContent=line.guide||guide+(!afloat&&idx>=7&&idx<20?' · 轻点人物或景物':' · 点景物读原句')
  $('verse').innerText=quote
- $('story').textContent=line.story||(idx===13?'村民问　“如今是什么朝代？”（情境演绎）':idx===20?'留下了记号，为什么还是找不到桃花源？':'')
+ $('story').textContent=line.story||(idx===20?'留下了记号，为什么还是找不到桃花源？':'')
  $('explain').hidden=!notes;$('explain').innerHTML=translation+'<br><strong>'+word+'</strong>'
  $('back').disabled=idx===0&&!moving
  $('next').disabled=false;$('next').textContent=moving?'跳过行进':line.next||action+' →'
@@ -2047,7 +2236,7 @@ function readAlong(before,after){
  trail.enter(idx,old)
  gathering.reset(idx,true)
  awaitLight=idx===6
- clearReply();hintStep=-1;answered=-999;hostQuestion.hidden=true
+ clearReply();scripted.end();hintStep=-1;answered=-999;hostQuestion.hidden=true
  show()
 }
 function continueCave(){
@@ -2057,6 +2246,7 @@ function continueCave(){
  show()
 }
 function enter(i,travel=false){
+ leaveFaces(true);endGreeting();answeredOutside=-1
  quality.clear()
  glimpse=-999;awaitLight=i===6&&travel&&idx===5
  if(onOuterBank(i)||onOuterBank(idx)){lastLOD.setScalar(9e3);gl.shadowMap.needsUpdate=true;refTime=-1e4}
@@ -2067,7 +2257,7 @@ function enter(i,travel=false){
  const relight=inlet.choose(i<5,t,i===0)
  lakeMat.uniforms.rainAmount.value=0
  trail.enter(i,prev)
- idx=i;epoch=t;gathering.reset(i,travel);answered=-999;hintStep=-1;hostQuestion.hidden=true;escort=null;nearSeat=i===11&&travel&&prev===10?0:1;freeLook=false
+ idx=i;epoch=t;scripted.end();gathering.reset(i,travel);answered=-999;hintStep=-1;hostQuestion.hidden=true;escort=null;nearSeat=i===11&&travel&&prev===10?0:1;freeLook=false
  clearReply();clearInput();following=restoreAngle=null;turnZoom(1);lensMove=null;zoom=1
  recheck=-1;updateGazeButton(null)
  for(let a of [...actors,...animals]){
@@ -2113,13 +2303,16 @@ function enter(i,travel=false){
    placePlayer(10)
    if(abs(previous.x)<.65&&previous.d>53.81&&previous.d<55.4){x=previous.x;d=previous.d;yaw=previous.yaw;pitch=previous.pitch}
    host.step=11
-   escort={age:0,dur:12.86,dx:host.root.visible?host.root.position.x:.122,dd:host.root.visible?-host.root.position.z-56.67:.81}
-   moving={from:d,end:62.07,age:0,dur:15.26,previous:{x,d,yaw,pitch}}
+   escort={age:0,dur:walkInside,dx:host.root.visible?host.root.position.x:.122,dd:host.root.visible?-host.root.position.z-56.67:.81}
+   moving={from:d,end:62.07,age:0,dur:turnTime+walkInside+1.257,previous:{x,d,yaw,pitch}}
  }
  show()
 }
 function step(){
- if(moving){escort=null;moving.age=moving.dur;updateTravel(0);return}
+ if(moving){
+   if(escort){host.wasHidden=true;scripted.end();hintStep=-1;hostQuestion.hidden=true}
+   escort=null;moving.age=moving.dur;updateTravel(0);return
+ }
  if(idx===20){openPanel(4);return}
  if(idx===6&&awaitLight){continueCave();return}
  if(idx<2&&dist< -clearing){
@@ -2136,7 +2329,16 @@ function updateTravel(dt){
  const moment=idx===9&&stopAtBridge>t?S(.536,1.27,t-spokenAt)*(1-S(2.039,3.117,t-spokenAt)):0
  m.age+=dt*(1-.77*moment);let u=cl(m.age/m.dur),v=m.from+(m.end-m.from)*(.6*u+.4*S(0,1,u))
  if(m.approach){d=v;x=.009;yaw=.007;pitch=-.215}
- else if(idx===11){d=v;x=0;yaw=.103*sin(u*PI)+.416*S(.365,.575,u)*(1-S(.67,.917,u));pitch=-.177-.042*sin(PI*u)}
+ else if(idx===11){
+   // Enter through the same door before he crosses to the left of the screen.
+   // The last few metres of the walk are seen from just inside the threshold.
+   const q=cl((m.age-1.104)/8.827),r=.126
+   const travel=(q<r?.5*q*q/r:q>1-r?1-r-.5*sq(1-q)/r:q-.5*r)/(1-r)
+   d=m.from+(m.end-m.from)*travel
+   x=.098*sin(PI*q)
+   yaw=1.218*S(.352,.577,u)-.489*S(.578,.74,u)-.729*S(.738,.932,u)
+   pitch=-.175-.056*sin(PI*u)+.052*S(.179,.31,u)*(1-S(.331,.467,u))
+ }
  else if(afloat){
   if(m.brook){
     const before=dist
@@ -2206,7 +2408,7 @@ const rambles=[
  [9,14,.926,3.882,56.684,.311,-.214,'樵夫归家'],
  [9,13,.774,-5.375,55.797,-.185,-.23,'采桑归来'],
  [8,3,0,-3.612,47.53,1.784,-.397,'溪畔浣衣'],
- [9,11,0,-.775,49.342,-.152,-.336,'童子追犬']
+ [9,11,0,-.908,49.994,.226,-.39,'童子追犬']
 ]
 function doorstep(i){
  const [scene,id,phase,X,D,turn,tilt]=rambles[i]
@@ -2214,13 +2416,229 @@ function doorstep(i){
  let a=actors[id]
  a.pos=null;a.travel=phase;a.pause=0;a.work=0;a.stopped=null;a.departAt=null
  x=X;d=D;yaw=turn;pitch=tilt
- if(cam.aspect<.88){pitch-=.049;if(i===7){d=48.394;yaw=-.116}}
+ if(cam.aspect<.88)pitch-=.049
 }
+// Each stop is a real position in the story. All camera moves use the
+// same occlusion-aware lens, animated eyes and contact solver as free play.
+const stops=[
+ [1,10,'村口','纺妇',-.42,55.69,.486,-.176],
+ [2,10,'村口','村中青年',.57,56.09,-.442,-.098],
+ [17,8,'木桥','过桥的菜农',-.033,41.38,-.284,-.096],
+ [11,9,'溪边','垂髫男童',7],[12,9,'桃树下','垂髫女童',1],
+ [18,9,'村道','白发阿婆',0],[16,7,'桃林','摘花人',3],
+ [15,7,'田埂','田间农人',2],[13,9,'桑树下','采桑人',5],
+ [14,9,'村道','樵夫',4],
+ [3,8,'溪边','浣衣人',6],
+ [0,10,'村口','村老',.012,54.759,.009,-.216],
+ [3,11,'家宴','女主人',-.261,63.49,.864,-.155],
+ [4,13,'家宴','邻翁',.262,63.43,-.759,-.15],
+ [5,17,'郡署','太守',-12.73,90.04,.075,-.165],
+ [6,17,'郡署','东卫',-14.01,90.08,.59,-.079],
+ [7,17,'郡署','西卫',-12.036,90.09,-.585,-.108],
+ [9,18,'溪畔','寻路人',-9.93,28.22,-.085,-.169],
+ [10,18,'溪畔','随从',-8.28,27.91,-.134,-.071],
+ [8,19,'南阳','刘子骥',16.56,77.36,-.116,-.16]
+]
+const voiceKey=id=>'v'+(id===3&&idx<=10?23:id)
+function endGreeting(){
+ neighbours.end()
+ speakingTo=null
+}
+function greet(a,sound,repeat=false){
+ const key=voiceKey(a.id)
+ if(!repeat&&a===speakingTo&&neighbours.playing===key)return
+ if(sound&&!neighbours.active)wakeSound()
+ scripted.end()
+ answeredOutside=idx
+ speakingTo=a
+ neighbours.end()
+ if(sound&&neighbours.active)neighbours.begin(key,t)
+ hold(a,lines[key].duration+.68)
+}
+function hold(a,length){
+ if(a.talkUntil<t+.27||a.calledAt==null){
+   a.calledAt=t
+   a.sourceAngle=a.turn
+   a.callSide=Math.sign(diffAngle(Math.atan2(x-a.root.position.x,-a.root.position.z-d),a.turn))||1
+ }
+ a.talkUntil=max(t+length,a.talkUntil||0)
+ if(a.id===17){
+    if(stopAtBridge<t){spokenAt=t;passedAt=-99}
+    stopAtBridge=max(stopAtBridge,a.talkUntil)
+ }
+}
+function updateGreeting(){
+ if(speakingTo){
+    const a=speakingTo
+    const dist=Math.hypot(x-a.root.position.x,d+a.root.position.z)
+    if(dist>8.86&&a.root.visible){endGreeting();return}
+    neighbours.tick(t,dist)
+    if(neighbours.playing)hold(a,.94)
+    if(!neighbours.playing&&a.talkUntil<t&&!visitMode)speakingTo=null
+ }
+ const mode=visitMode
+ if(!mode)return
+ const {a,start}=mode
+ const age=t-start
+ // In a wide visit they can finish the phrase, return to work and walk a
+ // few metres. Resume the same route, with its existing footfall solver.
+ let wait=true
+ if(mode.wide&&!mode.pending&&!neighbours.playing&&!mode.watched&&(a.role==='walk'||a.role==='bridge'||a.id===3&&idx<=10)){
+   if(mode.resumed==null){
+     mode.resumed=t
+     a.talkUntil=min(a.talkUntil??-1,t+.79)
+     if(a.id===17)stopAtBridge=min(stopAtBridge,t+.691)
+   }
+   const X=x-a.root.position.x,D=-a.root.position.z-d
+   const radius=Math.hypot(X,D), u=t-mode.resumed
+   const angle=Math.abs(diffAngle(Math.atan2(X,D),mode.axis))
+   const tooFar=radius>5.59||radius<1.336||angle>.906
+   if(u>(a.id===17?1.41:a.role==='walk'?3.681:4.83)||tooFar&&u>.901)mode.watched=true
+   else wait=false
+ }
+ if(wait){
+   if(a.id===17)stopAtBridge=max(stopAtBridge,t+1.76)
+   if(a.role==='walk'||a.role==='bridge'||a.id===3&&idx<=10)hold(a,1.39)
+ }
+ if(!mode.focus&&age>.079&&a.avatar?.rig.visible&&a.root.visible){
+   mode.focus=true
+   if(!closeView)examine(a)
+ }
+ if(mode.retry&&t>mode.retry&&!closeView&&a.root.visible&&a.avatar?.rig.visible){
+    if(clearPortrait(cam,a,rooms,actors)){
+      mode.retry=0
+      examine(a)
+    }else mode.retry=t+.187
+ }
+ if(mode.pending&&age>1.14){
+   mode.pending=false
+   if(!scripted.muted)speakHere()
+ }
+ const name=a.id===0?scripted.playing:neighbours.playing
+ const playing=!!name
+ const active=a.id===0?scripted:neighbours
+ const title=playing?'说话中':!mode.heard?'听对白':a.id===0&&scripted.last==='ask'?'说明来意':'再听一次'
+ if(mode.label!==title){
+   mode.label=title
+   $('sayHere').querySelector('span').textContent=title
+   $('sayHere').classList.toggle('talking',playing)
+   $('sayHere').setAttribute('aria-label',playing?'停止对白':title)
+ }
+ const subtitle=playing?active.caption(name):''
+ if(subtitle!==mode.sub){
+   mode.sub=subtitle
+   $('captionHere').textContent=subtitle
+   $('captionHere').hidden=!subtitle
+   $('sceneHere').hidden=!!subtitle
+ }
+}
+function speakHere(explicit=false){
+ const mode=visitMode
+ if(!mode)return
+ mode.pending=false
+ const a=mode.a
+ const live=a.id===0?scripted:neighbours
+ if(explicit&&live.playing){live.end(false);return}
+ if(!live.active)wakeSound()
+ if(a.id===0){
+   if(scripted.last==='ask')giveAnswer()
+   else hearHost()
+ }else greet(a,true,true)
+ mode.heard=true
+}
+function leaveFaces(immediate=false){
+ const old=visitMode
+ if(!old)return
+ visitMode=null
+ endGreeting();scripted.end()
+ // Leaving a portrait must not trigger a different voice behind the player.
+ answeredOutside=idx
+ const a=old.a
+ a.talkUntil=min(a.talkUntil??-1,t+.56)
+ if(a.id===17)stopAtBridge=min(stopAtBridge,t+.67)
+ if(a.id===6&&!immediate)epoch=t-min(2.523,t-epoch)
+ $('visit').hidden=true;hud.classList.remove('visiting')
+ if(!immediate){turnZoom(1);show()}
+}
+function chooseFace(slot,hear=false){
+ const n=(slot+stops.length)%stops.length
+ const [id,sceneId,place,name,X,D,turn,tilt]=stops[n]
+ if(quiet)visibility(false)
+ if(D==null)doorstep(X)
+ else{
+   enter(sceneId)
+   x=X;d=D;yaw=turn;pitch=tilt
+ }
+ if(id===17)bridgeClock=-.785
+ if([6,7].includes(id))epoch=t-(id===6?1.428:5.76)
+ if(id===9||id===10)epoch=t-7.62
+ if(id===8)epoch=t-6.29
+ freeLook=true
+ const a=actors[id]
+ const mode=visitMode={n,a,axis:yaw,wide:false,start:t,focus:false,pending:hear,heard:false,sub:null}
+ if(hear&&!scripted.muted&&!scripted.active)wakeSound()
+ if(a.role==='walk'||a.role==='bridge'||a.id===3&&idx<=10)hold(a,2.5)
+ if(a.role==='walk'){a.calledAt=t-.319}
+ const phrase=id===3&&sceneId===8?'其中往来种作':annotation(id,idx,null)[1]
+ $('visit').hidden=false
+ hud.classList.add('visiting')
+ $('placeHere').textContent=place
+ $('nameHere').textContent=name
+ $('numberHere').textContent=String(n+1).padStart(2,'0')+' / '+stops.length
+ $('sceneHere').textContent=phrase
+ $('captionHere').hidden=true
+ $('captionHere').textContent=''
+ $('sceneHere').hidden=false
+ $('moveBack').title='上一处 · '+stops[(n+stops.length-1)%stops.length][3]
+ $('moveOn').title='下一处 · '+stops[(n+1)%stops.length][3]
+ $('choir').title='选择人物'
+}
+$('streetVoice').onclick=()=>{
+ const who=actors[targetId]
+ if(who?.id>0){greet(who,true,true);replyTime=t;$('streetVoice').textContent='再听一次'}
+}
+$('people').onclick=$('choir').onclick=()=>openPanel(5)
+$('sayHere').onclick=()=>speakHere(true)
+$('moveBack').onclick=()=>chooseFace(visitMode.n-1,true)
+$('moveOn').onclick=()=>chooseFace(visitMode.n+1,true)
+$('releaseFace').onclick=()=>leaveFaces()
+$('sceneHere').onclick=()=>{
+ const {a}=visitMode
+ openPanel(2,a.id===3&&idx===8?9:annotation(a.id,idx,null)[0])
+}
+
 function openPanel(tab,at=idx){
  clearInput();if(quiet)visibility(false);lastTab=tab;tabs.replaceChildren();body.replaceChildren()
- ;['章节','全文','精读','自测','回顾'].forEach((title,i)=>button(tabs,title,()=>openPanel(i),i===tab?'active':''))
+ ;['章节','全文','精读','自测','回顾','人物'].forEach((title,i)=>button(tabs,title,()=>openPanel(i),i===tab?'active':''))
  button(tabs,'关闭',()=>panel.close()).style.marginLeft='auto'
- if(!panel.open)panel.showModal()
+ if(!panel.open){
+   panel.showModal()
+   if(ac?.state==='running')ac.suspend().catch(()=>{})
+ }
+ if(tab===5){
+   body.innerHTML='<h3>桃源人物</h3><section>十九人，二十次相遇。选一处听情境对白，点原句读课文。</section>'
+   const grid=document.createElement('div')
+   grid.className='visitors'
+   if(window.payload.cameos)grid.style.setProperty('--portraits','url("data:image/jpeg;base64,'+window.payload.cameos+'")')
+   stops.forEach(([id,scene,place,name],i)=>{
+     const b=button(grid,'',()=>chooseFace(i,true),visitMode?.n===i?'active':'')
+     const h=document.createElement('small')
+     h.textContent=place
+     const label=document.createElement('span')
+     label.append(h,document.createTextNode(name))
+     if(window.payload.cameos){
+       const preview=document.createElement('i')
+       preview.className='cameo'
+       preview.ariaHidden='true'
+       preview.style.backgroundImage='var(--portraits)'
+       preview.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*25+'%'
+       b.append(preview)
+     }
+     b.append(label)
+     if(visitMode?.n===i)b.setAttribute('aria-current','location')
+   })
+   body.append(grid)
+ }
  if(tab===0){
  body.innerHTML='<h3>跟着渔人读完全篇</h3><section>陶渊明 · 东晋　／　五章，二十一处停读<br>点击章节跳转。文字依照原文，场景和人物为艺术想象。</section>'
  titles.forEach((title,j)=>button(body,nums[j]+'　'+title+'　·　'+rows.find(r=>r[0]===j)[1].slice(0,10)+'…',()=>enter(rows.findIndex(r=>r[0]===j)),cur()[0]===j?'opt active':'opt'))
@@ -2276,6 +2694,7 @@ function openPanel(tab,at=idx){
  panel.scrollTop=tab===2?$('read'+at).offsetTop-68:0
 }
 
+panel.addEventListener('close',()=>{if(!panel.open&&!document.hidden&&ac?.state==='suspended')ac.resume().catch(()=>{})})
 $('back').onclick=()=>enter(max(0,idx-1));$('next').onclick=step;$('note').onclick=()=>{clearReply();notes=!notes;show()}
 $('book').onclick=()=>openPanel(1);$('chap').onclick=()=>openPanel(0);$('quiz').onclick=()=>{selected=cur()[0];openPanel(3)}
 $('returnScene').onclick=()=>enter(idx)
@@ -2284,7 +2703,8 @@ onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||panel.open)return
  if(!e.repeat){
   if(e.code==='KeyH'||e.code==='Escape'&&quiet){visibility(!quiet);return}
-  if(e.code==='Escape'){clearReply();if(trail.editing)trailAct('cancel');turnZoom(1);return}
+  if(e.code==='Escape'){if(visitMode){leaveFaces();return}clearReply();if(trail.editing)trailAct('cancel');turnZoom(1);return}
+  if(e.code==='KeyE'&&visitMode){speakHere(true);return}
   if(e.code==='KeyE')hail(innerWidth*.5,innerHeight*.5,true)
   if(e.code==='KeyC'){examine(nearFace);return}
   if(e.code==='KeyZ')turnZoom(zoomGoal>1.08?1:1.57,true)
@@ -2292,11 +2712,12 @@ onkeydown=e=>{
   if(e.code==='Space'&&!e.target.matches?.('button:focus-visible')){
     e.preventDefault()
     if(idx===20&&quiet)visibility(false)
-    step()
+    if(visitMode)chooseFace(visitMode.n+1,true)
+    else step()
   }
  }
  if(e.code.startsWith('Arrow')||['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){
-   e.preventDefault();stop()
+   e.preventDefault();leaveFaces();stop()
  }
  keys[e.code]=true
 }
@@ -2307,13 +2728,13 @@ function discover(){enter(0);step();if(moving?.brook)moving.age=-1.72}
 function emerge(){enter(5);step()}
 function seeElder(){enter(10);x=.012;d=54.759;yaw=.009;pitch=-.216}
 $('outcrop').onclick=()=>{emerge();$('outcrop').blur()}
-$('meet').onclick=()=>{seeElder();$('meet').blur()}
+$('meet').onclick=()=>{if(!scripted.muted&&!scripted.active)wakeSound();seeElder();$('meet').blur()}
 function crossBridge(){
  enter(8);x=-.111;d=40.71;yaw=-.318;pitch=-.266
  bridgeClock=-2.771;stopAtBridge=spokenAt=passedAt=-99;actors[17].pos=null
 }
 $('cross').onclick=()=>{crossBridge();$('cross').blur()}
-const readyVillage=['#elder','#bridge','#village','#wash','#chase'].includes(location.hash)
+const readyVillage=['#people','#elder','#bridge','#village','#wash','#chase'].includes(location.hash)
 if(window.capture||readyVillage||location.hash==='#ford'||location.hash==='#seek')await wardrobe.all
 let lighting=null,litFord=false
 window.frameReport=()=>({quality:quality.record,pixels:[rt.width,rt.height,rt.samples],cast:wardrobe.stats,gl:gl.info.programs.length,litFord,light:lighting?.stats,remaining:lighting?.pending()})
@@ -2399,7 +2820,7 @@ enter(0)
 document.body.classList.add("ready")
 function frame(dt){
  if(panel.open)return
- if(t-replyTime>6.2&&targetId!=null)clearReply()
+ if(t-replyTime>6.2&&targetId!=null&&!neighbours.playing)clearReply()
  if(!closeView){
    if(lensMove){
     const m=lensMove
@@ -2517,6 +2938,9 @@ if(window.capture) {
   pt.project(cam)
   return [(pt.x+1)*innerWidth*.5,(1-pt.y)*innerHeight*.5,pt.z]
  }
+ window.companyVoice=()=>({state:neighbours.sample(),speaker:speakingTo?.id,visit:visitMode?.a.id,last:neighbours.last,playing:neighbours.playing,journal:neighbours.journal,enabled:neighbours.enabled(),active:neighbours.active})
+ window.portraitVisit=chooseFace
+ window.hostVoice=()=>({state:scripted.sample(),last:scripted.last,playing:scripted.playing,journal:scripted.journal,enabled:scripted.enabled(),active:scripted.active})
  window.checkPose=dt=>{t+=dt;updateTravel(dt);townTime(dt)}
  window.hemData=id=>{
    let a=actors[id],b=a.avatar
@@ -2527,6 +2951,7 @@ if(window.capture) {
      o.updateMatrix()
      return {j,r,M:o.matrix.clone().invert().elements}
    }).filter(Boolean))
+   if(!g)return null
    return [g.attributes.position.array,parts,b.phase]
  }
  window.drawView=drawPassage
@@ -2603,7 +3028,7 @@ function warmVillage(){
        return true
     }
     if(queue.pending()){queue.one();return true}
-    return !!resident&&!resident.avatar||wardrobe.id()!=null||wardrobe.stats.packed<19&&!wardrobe.stats.reason||!bank&&!wardrobe.stats.reason&&!wardrobe.stats.bank
+    return !!resident&&!resident.avatar||wardrobe.id()!=null||wardrobe.stats.packed<wardrobe.stats.expected&&!wardrobe.stats.reason||!bank&&!wardrobe.stats.reason&&!wardrobe.stats.bank
  }
  function next(deadline){
     if(!afloat&&d>28&&!panel.open&&!queue.pending()&&wardrobe.id()!=null&&!wardrobe.hasShore()){
@@ -2633,6 +3058,7 @@ if(!window.capture){
    if(location.hash==='#upstream')upstream()
    if(location.hash==='#bridge')crossBridge()
    if(location.hash==='#elder')seeElder()
+   if(location.hash==='#people')chooseFace(0)
    if(location.hash==='#cave')emerge()
    if(location.hash==='#ford')enter(20)
    if(location.hash==='#wash')doorstep(6)

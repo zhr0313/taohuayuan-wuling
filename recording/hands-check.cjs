@@ -2,7 +2,7 @@ const {run}=require('./room.cjs')
 const fs=require('fs')
 const {STEPS,IDS,ALL,FRAME,TEST}=process.env
 run(async(p,snap,log)=>{
- const samples=await p.evaluate(({steps,ids,frame,all})=>{
+ const samples=await p.evaluate(({steps,ids,frame,all,visits})=>{
   const {actors}=inspectRenderer()
   let data={}
   function torsoGap(b,hand,relative){
@@ -79,6 +79,11 @@ run(async(p,snap,log)=>{
        const r=record[key]
        if(!r||r[0]<v)record[key]=[v,i,n,...more]
      }
+     if(all&&visits){
+       const rows=(record.joints??=[[],[]])[i]
+       const p=b.lastPose
+       rows.push([n,p.wave,p.action.show?.prepare||0,a.work||0,a.talkUntil-encounterState().t,lean*180/Math.PI,...wrist.toArray(),...pivot.quaternion.toArray(),...(b.carry?.quaternion?.toArray()||[])].map(q=>+q.toFixed(5)))
+     }
      let hist=record.last||(record.last=[null,null])
      const at=hist[i]
      if(at){
@@ -110,6 +115,19 @@ run(async(p,snap,log)=>{
   for(let id of ids){
    window.noHead=true;window.sensor=id
    let records={n:0,hits:0,contacts:[],turns:[]}
+   if(visits){
+     if(id===0)continue // the guest host has an independent armature
+     const slot=[11,0,1,12,13,14,15,16,19,17,18,3,4,8,9,7,6,2,5][id]
+     portraitVisit(slot,true)
+     take(.013)
+     for(let i=0;i<steps;i++){
+        if(i===16)document.getElementById('portrait').click()
+        take(1/24)
+        update(id,i,records)
+     }
+     data[id]=records
+     continue
+   }
    if(id===17)document.getElementById('cross').click()
    else if(id===14)doorstep(4)
    else if(id===16)doorstep(3)
@@ -134,7 +152,7 @@ run(async(p,snap,log)=>{
    data[id]=records
   }
   return data
- },{steps:+STEPS||194,ids:IDS?.split(',').map(Number)||Array.from({length:19},(_,i)=>i),frame:+FRAME||26,all:!!ALL})
+ },{visits:!!process.env.VISITS,steps:+STEPS||194,ids:IDS?.split(',').map(Number)||Array.from({length:19},(_,i)=>i),frame:+FRAME||26,all:!!ALL})
  fs.writeFileSync('test/'+(TEST||'touch1')+'.json',JSON.stringify(samples))
  const reduce=(e,k)=>e[k]?[Math.round(e[k][0]*10)/10,...e[k].slice(1,3)].join('/'):'-'
  log('actor frames hits gap length elbow wrist wristVel elbowVel armVel elbowLin wristLin. Entries are value/side/frame, in mm and degrees.')

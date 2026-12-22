@@ -3,7 +3,9 @@ import {portraitSculpt} from './relief.js'
 import {T,field,skinGeo,attr,posAttr,catalog,maps,mesh,style,sat,K,v,PI,sin,cos,G,S,max,min,group,yarn} from './kit.js'
 import {lookAtGuest} from './fixation.js'
 import {expressionRig,mouthDetail,joinNormals} from './expression.js'
-import {hair} from './hair.js'
+import {hair,scanHairRoots} from './hair.js'
+import {scanned} from './kit.js'
+import {mapSkin,crown,livingSkin,livingRelief,portraitEntry} from './portrait.js'
 import {gazePair} from './cornea.js'
 import {layer,foundation} from './tissue.js'
 import {pigment,dermis,cuticle} from './epidermis.js'
@@ -19,11 +21,18 @@ function faceMaterial(spec){
  if(kid)c.multiply(new T.Color().setRGB(1.071,1.085,1.048))
  if(id===4||id===8)c.multiply(new T.Color().setRGB(.961,1.006,1.083))
  let shared={faceCue:{value:spec.faceCue},feature:{value:new T.Vector4(female?1:kid?.84:0,kid?1:0,spec.nose,kid?20.95:female?21.26:24.18)},lipAnchor:{value:spec.lipAnchor},profileSeed:{value:id*2.336},eyeLine:{value:new T.Vector2(...catalog.roles[id][1].slice(0,2)).multiplyScalar(1000)},stillNeck:{value:spec.still},creases:{value:female?maps.autumn:maps.old},grain:{value:yarn},weather:{value:age},ruddy:{value:.77+age},whiskers:{value:beard?[.87,0,.92,0,.79,.69,0,.47,.81,.68,.51,0,0,0,.89,.72,0,.815][id]:female||kid?0:.33},...browParams(spec),beardline:{value:spec.lip}}
- const mat=style('skin',{map:spec.female?maps.spring:maps.young,vertexColors:true,color:c,roughness:.569},shared,'',pigment,dermis)
+ const resident=portraitEntry(id)
+ if(resident){
+   c.setRGB(.919,.918,.925)
+   const tone=resident.info.tone||[197,143,115]
+   shared.napeTone={value:new T.Color().setRGB(...tone.map(x=>x/255),T.SRGBColorSpace)}
+   shared.creases.value=resident.skin
+ }
+ const mat=style(resident?'tripo-skin':'skin',{map:resident?.skin||(spec.female?maps.spring:maps.young),vertexColors:true,color:c,roughness:.569},shared,'',resident?livingSkin:pigment,resident?'uniform vec3 napeTone;'+dermis:dermis)
  const prepare=mat.onBeforeCompile
  mat.onBeforeCompile=sh=>{
   prepare(sh)
-  layer(sh,cuticle)
+  layer(sh,resident?livingRelief:cuticle)
   sh.vertexShader='uniform mat3 stillNeck;\n'+sh.vertexShader.replace('#include <defaultnormal_vertex>',`
    float collar=(1.-smoothstep(-.111,-.061,position.y))*(1.-smoothstep(.043,.064,position.z));
    objectNormal=mix(objectNormal,stillNeck*objectNormal,collar);
@@ -67,6 +76,15 @@ export function palm(parent,spec,side){
  palmSurface()
  let m=new T.MeshStandardMaterial({map:spec.female?maps.spring:maps.young,vertexColors:true,color:new T.Color().setRGB(.711,.727,.723).multiplyScalar(spec.kid?1.091:spec.female?.994:[17,15,14].includes(spec.id)?.856:spec.id===0?.943:1.003),roughness:.664})
  if(spec.female)m.color.multiply(new T.Color().setRGB(1.046,.931,.856))
+ // Keep the palm's own creases and capillaries, but borrow the same
+ // undertone as the back of this person's neck, under the shirt cuff.
+ const tone=portraitEntry(spec.id)?.info.tone
+ if(tone){
+   const [r,g,b]=tone,ref=spec.female||spec.kid?[206,153,125]:[197,142,110]
+   const medium=[17,15,14].includes(spec.id)?.918:spec.kid?1.047:.99
+   const tint=[r,g,b].map((a,i)=>.32+.68*Math.pow(a/ref[i]/medium,1.78))
+   m.color.multiply(new T.Color().setRGB(...tint))
+ }
  const swivel=new T.Matrix3()
  m.onBeforeCompile=sh=>{
    layer(sh,palmShade)
@@ -105,7 +123,9 @@ export function facePattern(role){
  let tip=0,high=0
  for(let i=22;i<=49;i++){let z=depthField(0,-i/1000);if(z>high){tip=i;high=z}}
  spec.nose=tip
- const front=portraitSculpt(g,spec,depthField,ex,ey)
+ const individual=scanned(id)
+ const front=individual?depthField:portraitSculpt(g,spec,depthField,ex,ey)
+ if(individual){spec.articulate=true;mapSkin(g)}
  spec.faceCue=new T.Vector4()
  spec.still=new T.Matrix3()
  foundation(g,id)
@@ -118,12 +138,12 @@ export function facePattern(role){
   let h=base[j+1];up=max(up,h)
   if(h<-.056){
    const cut=role.kid?id===12?-.06:-.061:role.female?-.076:-.087
-   const width=role.kid?.031:role.female?.0409:.0487
+   const width=individual?(role.kid?.03725:role.female?.04317:.0499):(role.kid?.031:role.female?.0409:.0487)
    let z=base[j+2],x=base[j]
    // The jaw ends at a different height on each target. Blend the
    // sternomastoid into the collar before the shoulder vertices start
    // to widen, leaving the mandible free all the way back to the ear.
-   const ease=S(cut,cut-(role.kid?.042:.037),h)*(1-S(.021,.061,z))
+   const ease=S(cut,cut-(individual?(role.kid?.048:.043):role.kid?.042:.037),h)*(1-S(.021,.061,z))
    // The child target can bring the shoulders up into the neck opening.
    // Fit successive cross-sections independently to an elliptical neck.
    let round=Math.hypot(x,(z+.012)*.938)
@@ -136,6 +156,7 @@ export function facePattern(role){
  }
  g.computeVertexNormals()
  expressionRig(g,spec,ex);g.userData.cage='face'
+ if(individual)return {g,skull,spec,groom:scanHairRoots(skull,spec,front,up),up}
  const groom=hair(skull,spec,fieldData,front,up)
  // The contact shadow is baked into the scalp, not the forehead texture.
  for(let i=0;i<base.length;i+=3){
@@ -160,7 +181,8 @@ export function makeHead(parent,role,template){
  const talkLips=mouthDetail(skull,g.attributes.position,spec)
  const face=mesh(skull,g,faceMaterial(spec))
  const {eyes,origin:bridgeOfNose}=gazePair(skull,face,spec,ex,ey,ez)
- shapeBrows(groom.detail,face,spec)
+ if(scanned(id))crown(skull,spec)
+ else shapeBrows(groom.detail,face,spec)
  const fringe=lashes(groom.detail,face,spec)
  const steer=lookAtGuest(spec,bridgeOfNose,ex)
  let restFrown=0,dilation=2.92
@@ -184,13 +206,24 @@ export function makeHead(parent,role,template){
   const lift=(role.kid?.023:role.female?.086:.101)-.017*role.age+.013*cos(1.804*id)
   // The upper lid follows a catch of attention before the brow relaxes.
   // Full closure still lands on the pre-fitted, animated lower lid.
-  shape[0]=shut+(-lift-.027*listen-.028*curious-.029*greeting+.044*smile)*(1-b)
+  const relax=spec.articulate?(id===11?.103:id===12?.068:id===18?-.119:id===17?-.038:id===5?.018:id===3?-.064:role.female?-.027:-.026)+.009*sin(time*2.319+id): -lift
+  shape[0]=shut+(relax-.027*listen-.028*curious-.029*greeting+.052*smile)*(1-b)
   shape[1]=.228*curious+.048*sin(time*1.73+id)+browCue+quiet+.163*greeting
   shape[2]=Math.min(.831,smile*(1+.057*sin(time*2.09+id))+.04*interest)*(role.kid?.598:role.female?.78:.97)
   shape[3]=talk
   shape[4]=stage.cues?.round??0
   shape[5]=restFrown+.052*apart
   shape[6]=view.motion*(1-.947*b)
+  if(shape.length>7){
+    const line=stage.cues?.phoneme
+    shape[7]=line?line.wide*.92-.239*line.press:0
+    shape[8]=line?line.lift*(1-line.press):0
+    shape[9]=line?line.tuck:0
+    if(line){
+      shape[2]*=1-.47*line.round-.25*line.press
+      shape[4]*=1-.83*line.press
+    }
+  }
   const goalSize=(role.kid?3.16:role.female?2.993:2.832)-.234*role.age+.437*indoor+.162*curious+.036*listen+.066*greeting
   dilation+=(goalSize-dilation)*(snap?1:1-exp(-2.91*dt))
   spec.faceCue.set(max(0,shape[2]),max(0,shape[1]),shape[5],b)
@@ -199,7 +232,7 @@ export function makeHead(parent,role,template){
    pivot.rotation.set(lookV+.021*b,direct-side*align,0,'YXZ')
    update(b,dilation,indoor)
   }
-  talkLips(talk,shape[2])
+  talkLips(talk,shape[2],stage.cues?.phoneme)
   groom.nod(time,shape[2],talk,turn,shape[1],shape[5])
  }
  return {head,pose,face,groom,eyes,skull,up,faceCue:spec.faceCue}

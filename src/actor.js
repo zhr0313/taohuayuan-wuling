@@ -155,6 +155,7 @@ function animateFeet(ctx,pose,legs,hip,frame,m){
    az-=clamp(-.29,.29,diff)*w
   }
   // Pivot about the planted heel and forefoot. The ankle rises with the shoe.
+  if(spec.id===0)pitch*=.865
   if(pitch<0){
    pitch*=1-S(.082,.157,f)*(1-S(.835,.94,f))
    dz+=(.08*cos(pitch)+.076*sin(pitch)-.08)*(1-S(.08,.2,f)+S(.86,.951,f))
@@ -310,6 +311,10 @@ function animateFeet(ctx,pose,legs,hip,frame,m){
     targetFloor+=w*((s0+s1+s2+s3-4*y0)*.2+.083*abs(s0-s1))
   }
   let height=max(groundY+settle+liftFloor,targetFloor+.074+air)
+  if(spec.id===0&&walk>0&&!ctx.chair){
+   const clear=S(.55,.794,f)*(1-S(.852,.975,f))
+   height+=clear*walk*.015
+  }
   if(!displaced&&dt>.00001&&dt<.125&&legPart.alt!=null&&f>.493&&(bridge||stoop)){
     height=max(height,(legPart.alt-Y)/size-dt*(1.421+.7*S(.876,.99,f)))
   }
@@ -317,6 +322,7 @@ function animateFeet(ctx,pose,legs,hip,frame,m){
   ankle.set(dx,height,dz)
   foot.position.copy(ankle);foot.rotation.set(pitch,az,0,'YXZ')
   let upfoot=height-groundY
+  if(spec.id===0)legPart.clearance=upfoot
   shadow.position.set(dx,y0+.004,dz+.033);shadow.rotation.set(grade,az,0,'YXZ')
   shadow.material.opacity=.52*(1-S(0,.125,upfoot))
   base.set(side*.087*spec.build,side*hips.roll*.082,-side*hips.yaw*.09).add(hip)
@@ -417,6 +423,8 @@ function placeArms(record,pose,data,m){
    const {skull,head}=record.head
    return v(x,y,z).applyQuaternion(skull.quaternion).add(skull.position).multiplyScalar(head.scale.x).add(head.position)
  }
+ const demonstrate=data.action?.show
+ const preparing=demonstrate?.prepare||0,extend=demonstrate?.stretch||0
  const teaLift=.218+.07*offer+.015*sin(1.42*t)+.052*S(.47,.99,sin(.88*t+phase))
  const clasp=id===1?1:id===0&&sit>.04?sit:0
  if(bowl){
@@ -442,7 +450,8 @@ function placeArms(record,pose,data,m){
   let carrying=carry&&side===-1
   let relax=.48+.46*cos(.58*t+delay)
   // Clavicles glide around the ribcage, loaded shoulder lower than the free one.
-  const reachLift=side>0&&work>0&&[14,15,16].includes(id)?.025*work:listen*.011+bow*.012+sit*.005+clasp*.004+(acting?.weight||0)*.005
+  const reachLift=(side>0&&work>0&&[14,15,16].includes(id)?.025*work:listen*.011+bow*.012+sit*.005+clasp*.004+(acting?.weight||0)*.005)
+        +preparing*(id===11?.019:id===12&&side>0?.021:id===13&&side<0?.014:.009)
   // The weight in one hand compresses that shoulder and the opposite
   // collar rises slightly. The rib cage still counter-rotates beneath it.
   const load=carrying?(id===14?.024:id===15?.011:.017)-.0033*sin(2*t+phase)+.0031*walk*sin(TAU*u-.25):carry?-.0027:0
@@ -595,7 +604,11 @@ function placeArms(record,pose,data,m){
    aim(1,v(-.228,.043+raise,forward),-.94,.055,.18,.989)
   }
   if(sprig&&side>0){
-   aim(1,v(.176,.168+.034*sin(2.51*t),.219+.036*walk*swing),-1.564-.094*sin(t*1.9),-.218,.167,.987)
+   // The blossom is the end of the actual twig in the fist. Bring it
+   // near for a first look, then extend it towards the listener.
+   const q=preparing,k=q*extend
+   aim(1,v(.176-.028*q-.03*k,.17+(.03-.023*q)*sin(2.51*t)+.111*q+.107*k,
+        .219+.036*walk*swing+.038*q+.177*k),-1.564-.094*sin(t*1.9)+.476*k,-.215+.164*q,.167-.038*k,.987)
   }
   if((id===2||id===6||id===10)&&side>0||id===7&&side<0){
     const restArm=(.965+.035*cos(.6*t+phase))*(1-(id===6?S(2.315,3.33,data.age):walk))*(1-sit)*(id===2&&data.scene===10?1-.69*response:1)
@@ -624,7 +637,7 @@ function placeArms(record,pose,data,m){
    if(id===13)aim(work,v(.115,.167,.203),-1.465,-.46,-.296,.367)
   }
   if(floret&&side>0){
-    const greet=gesture*(1-work)
+    const greet=max(gesture,.985*preparing)*(1-work)
     const lift=work+.624*greet
     const loose=v(.193-.042*greet,.113+.058*walk*swing,.204+.032*sin(t*2.247+id))
     const nose=facePoint(.003,-.047,.136)
@@ -652,6 +665,23 @@ function placeArms(record,pose,data,m){
    }
    else aim(listen,v(side*(.226+.055*sin(t*1.91)),y+.04*sit,.347+.037*cos(t*2.5+phase)), -1.728-.18*sin(.85*t),-side*(.231+.32*sin(t*.74)),side*1.26,.17)
   }
+  if(preparing>.0006&&id===11){
+    // Roll each wrist in independently. As he says 多大, the two
+    // facing palms describe one length instead of a pair of waves.
+    const d=extend*(side<0?1.:.963)
+    const start=preparing*(side>0?.944+.056*preparing:1.)
+    const span=.138+.277*d+.012*side*cos(2.4*t+.3)
+    aim(start,v(side*span,.285+.049*d+side*.018+.007*sin(t*3.7+side),
+             .357-.064*d+side*.016+.013*sin(t*3.1)), -1.665-.151*d,-side*(.017+.149*d),side*(.183-.12*d),.154)
+  }
+  if(preparing>.0006&&id===12&&side<0){
+    aim(preparing,v(-.111-.009*extend,.212+.057*extend,.281+.087*extend),
+        -1.437,.071,-1.288,.347)
+  }
+  if(preparing>.0006&&id===13){
+    if(carrying)aim(preparing,v(-.246,.339+.009*sin(t*4.18),.388),-1.443,-.13,1.483,.989)
+    else aim(preparing,v(.031,.185,.355),-1.387,-.748,.031,.209)
+  }
   if(bow>.001&&id===0){
    // A rounded fist inside the open palm, lifted above the sash.
    let fist=side<0
@@ -669,11 +699,16 @@ function placeArms(record,pose,data,m){
    let blend=plans.reduce((p,r)=>max(p,r.amount),0)
    let wide=bow+clasp*.71
    const pole=v(((bowl?.116:book?.244:.432)+wide*.73)*side,-1,-.441)
-   const goal=plans[plans.length-1]
-   // The elbow can swivel around the shoulder-to-wrist line. Let the requested
-   // palm direction bias that swivel, keeping the wrist close to neutral.
-   const axis=lower.clone().applyEuler(e.set(goal.x,goal.y,0,'YXZ'))
-   if(goal.lap)axis.applyQuaternion(record.chest.quaternion.clone().invert())
+   // Changing from brow wipe to greeting must turn the elbow at the
+   // same rate as the hand. A new cue can start at 0.01% influence.
+   // Pass its *weighted* palm direction to the two-bone solver.
+   let axis=null
+   for(const goal of plans){
+     const next=lower.clone().applyEuler(e.set(goal.x,goal.y,0,'YXZ'))
+     if(goal.lap)next.applyQuaternion(record.chest.quaternion.clone().invert())
+     if(axis)axis.lerp(next,goal.amount)
+     else axis=next
+   }
    pole.addScaledVector(axis,-min(1,blend)*.69)
    let solved=twoBone(upper,wrist,pole,upperLen,lowerLen)
    // Blend in shoulder/elbow rotation before straightening the forearm.
@@ -817,7 +852,14 @@ function placeArms(record,pose,data,m){
   if(carrying){
    carry.position.copy(palmCenter)
    carry.quaternion.copy(record.chest.quaternion).invert()
-   carry.rotateY(-.18+.069*sin(t*1.18))
+   // The mulberry basket turns about gravity when she offers it.
+   // Align the actual handle with the grip before sharing the tilt.
+   let spin=-.18+.069*sin(t*1.18)
+   if(id===13&&preparing>.0001){
+     const local=shaft.clone().applyQuaternion(record.chest.quaternion)
+     spin+=S(.0,.916,preparing)*turnDiff(atan2(local.x,local.z),spin)
+   }
+   carry.rotateY(spin)
 
    const dt=min(.088,data.dt)
    const local=carry.position.clone().applyQuaternion(record.chest.quaternion).add(record.chest.position)
@@ -844,7 +886,7 @@ function placeArms(record,pose,data,m){
    // The grip remains closed on the actual handle when the arm swings.
    const axis=front.clone().applyQuaternion(carry.quaternion)
    const align=rot.setFromUnitVectors(axis,shaft)
-   const contact=new T.Quaternion().slerp(align,id===15?.47:.384)
+   const contact=new T.Quaternion().slerp(align,id===15?.47:id===13?.384+.281*preparing:.384)
    carry.quaternion.premultiply(contact)
    pivot.quaternion.premultiply(contact.multiply(align.invert()))
    const line=dir.clone().negate().applyQuaternion(pivot.quaternion.clone().invert());line.x*=side
@@ -860,26 +902,29 @@ export function character(parent,id,size,cut){
  while(!q.done)q=steps.next()
  return q.value
 }
-export function* tailor(parent,id,size,cut){
+export function* tailor(parent,id,size,cut,motionOnly=false){
  let spec=roles[id]
  let rig=new T.Group();rig.scale.setScalar(size)
  let chest=group(rig)
  let hip=v()
  let backShade=shadow(rig,.86,.61)
- const head=makeHead(chest,spec,cut?.head)
+ const head=motionOnly?null:makeHead(chest,spec,cut?.head)
  yield
  const faceRatio=spec.kid?(id===12?1.435:1.35):1
- head.head.scale.setScalar(faceRatio)
- head.head.position.set(0,headBase(id),.014)
- const {knot,seam,moveArmhole}=torso(chest,spec,cut?.coat),ties=bundle(chest,spec,knot)
+ if(!motionOnly){
+  head.head.scale.setScalar(faceRatio)
+  head.head.position.set(0,headBase(id),.014)
+ }
+ const {knot,seam,moveArmhole}=motionOnly?{}:torso(chest,spec,cut?.coat),ties=motionOnly?null:bundle(chest,spec,knot)
  yield
- const lowerRobe=skirt(rig,spec)
+ const lowerRobe=motionOnly?null:skirt(rig,spec)
  yield
  let legs=[],arms=[]
  for(let side of [-1,1]){
   let upper=group(rig),calf=group(rig),foot=group(rig)
-  boot(foot,spec,side);leg(upper,calf,spec,side)
+  if(!motionOnly){boot(foot,spec,side);leg(upper,calf,spec,side)}
   legs.push({side,hip:v(),knee:v(),ankle:v(),foot,upper,calf,anchor:null,shadow:shadow(rig,.22,.406)})
+  if(motionOnly)continue
   let pivot=group(chest),hand=palm(pivot,spec,side)
   arms.push({side,upper:v(),elbow:v(),wrist:v(),hand,pivot,fit:sleeve(chest,spec,side,seam[side>0?1:0],moveArmhole)})
   yield
@@ -910,7 +955,9 @@ export function* tailor(parent,id,size,cut){
    // heel come up to it, then let the pelvis settle onto the seat.
    const feet=legs.map(l=>({side:l.side,ankle:l.ankle.clone(),yaw:l.foot.rotation.y,pitch:l.foot.rotation.x}))
    const first=feet[1].ankle.y-feet[0].ankle.y>.009?1:feet[0].ankle.y-feet[1].ankle.y>.009?-1:feet[0].ankle.z<feet[1].ankle.z?-1:1
-   state.chair={time:t,angle:lastDirection,feet,first}
+   const setback=motionOnly?(frame.seatApproach||0):0
+   for(const f of feet)f.ankle.z+=setback
+   state.chair={time:t,angle:lastDirection,feet,first,setback}
   }
   wasSeated=seated
   sit=state.chair?S(.081,.943,t-state.chair.time):reset?+seated:lerp(sit,+seated,1-exp(-5.2*dt))
@@ -935,6 +982,7 @@ export function* tailor(parent,id,size,cut){
   if(speed<.58&&speed<.798*pace&&walk>.386)brake=true
   const path=movement(state,frame,size,walk,angular)
   let span=clamp(.401,spec.kid?1.212:1.358,(pace+.051)/(.767+.178*pace+.044*cos(seed))*character.length)
+  if(motionOnly)span*=.917
   // A sharp corner is covered in short steps. The outside shoe traces
   // the longer arc, so use angular travel as well as forward speed.
   const base=speed/span
@@ -1014,6 +1062,7 @@ export function* tailor(parent,id,size,cut){
   }else if(spec.kid){
     hip.y-=.022*walk*S(.76,1.39,span)*(.62+.38*cos(2*TAU*(phase+.067)))
   }
+  if(state.chair?.setback)hip.z+=state.chair.setback*(1-sit)
   const pose={walk,acting,brake,angular,character,path,reach,carrySide,u:phase,span,sit,size,face:angle,displaced:reset,hips,spec,source:clip===2?1.27:clip?1.5:1.3}
   animateFeet(state,pose,legs,hip,frame,m)
   let lean=.018+.016*cos(seed)+.031*walk+.033*surge+.018*carrySide+(id===18?.168:old?.079:0)+.213*bow+.006*breath+.036*sit+.329*leanToStand+.182*settling
@@ -1040,8 +1089,26 @@ export function* tailor(parent,id,size,cut){
   let gaze=clamp(-.19,.19,attention-turn-headPan+.015*sin(2.01*t))
   let pitch=tilt-smell*.043+(acting?.nod||0)-.68*tiltX+.113*leanToStand-.45*walk*m.nod+.013*breath+.012*sin(.88*t+seed)+.157*bow
   const cues=phrasing(t,dt,speaks,reset)
+  const ph=cues.phoneme=frame.phoneme
+  if(ph){
+    // The audio clock supplies the closure, rounding and jaw trajectory.
+    // Expression, gesture and gaze stay on the scene clock.
+    cues.opening=clamp(0,1.43,(ph.jaw*8.82+ph.part*.47)*(1-.982*ph.press))
+    cues.round=.823*ph.round
+    cues.accent=.69*ph.amp+.28*ph.lift
+    cues.nod=ph.amp*(.0073+.0142*sin(ph.sec*6.13+seed))-.021*ph.jaw
+    cues.air=.247*(1-ph.amp)
+  }
   const speech=cues.opening
   pitch+=cues.nod*(1-.74*bow)-.008*cues.air+.018*listen-.014*listen*cues.accent
+  if(motionOnly){
+   // The fitted glTF shares the walk cycle, support-foot solver and route
+   // with the other residents, without creating their meshes or fake speech.
+   state.phase=phase;state.walk=walk;state.span=span;state.seated=sit
+   backShade.position.set(0,.013,0)
+   state.motion={m,hips,angular,headPan,pitch,gaze,acting,breath,settling,listen,bank}
+   return
+  }
   let watch=null
   if(frame.viewer&&frame.eyeLock>.001){
     const vx=frame.viewer.x-frame.X,vz=frame.viewer.z+frame.D
@@ -1049,7 +1116,7 @@ export function* tailor(parent,id,size,cut){
      .multiplyScalar(1/size).sub(chest.position).applyQuaternion(chest.quaternion.clone().invert())
      .sub(head.head.position).multiplyScalar(1/faceRatio)
   }
-  head.pose(t,dt,headPan,pitch,-.58*chest.rotation.z+.018*sin(.67*t+seed)+action.roll-.57*inclination,gaze,.098*listen+action.smile+spec.smile*(.94+.28*breath)+.185*speech+.206*frame.gesture+.102*bow+.159*(frame.reply||0)+.235*smell,speech,(.519*speaks+.433*cues.accent-.148*cues.air)+.192*sin(.74*t+seed)+3.052*action.brows,dist,focusTask,smell,watch,frame.eyeLock,frame.thought,sit,{reset,walk,closeAge:frame.closeAge,age:frame.age,scene:frame.scene,action,reply:frame.reply,bow,escort:frame.escort,cues})
+  head.pose(t,dt,headPan,pitch,-.58*chest.rotation.z+.018*sin(.67*t+seed)+action.roll-.57*inclination,gaze,.098*listen+action.smile+spec.smile*(.94+.28*breath)+.092*speech+.118*frame.gesture+.094*bow+.086*(frame.reply||0)+.235*smell,speech,(.519*speaks+.433*cues.accent-.148*cues.air)+.192*sin(.74*t+seed)+3.052*action.brows,dist,focusTask,smell,watch,frame.eyeLock,frame.thought,sit,{reset,walk,closeAge:frame.closeAge,age:frame.age,scene:frame.scene,action,reply:frame.reply,bow,escort:frame.escort,cues})
   state.skirt=lowerRobe(chest,hip,legs,sit,walk,phase*TAU,t,!!frame.rinse)
   if(ties)ties.rotation.set(-.022-.064*walk+.093*walk*sin(TAU*phase-.44)-.94*sit,.02,.1*sin(phase*TAU)*walk)
   backShade.position.set(0,.013,0)

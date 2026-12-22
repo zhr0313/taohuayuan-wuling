@@ -3,7 +3,7 @@ import {abs,S,G} from './kit.js'
 // Offsets refer to the centre of the eyes, in the local chest frame.
 // Shortening at this joint keeps the mouth, loose locks and the wrist
 // targets (a flower, a brim, a wipe of the brow) on the same skeleton.
-const seat=[.642,.631,.633,.634,.64,.641,.633,.638,.643,.636,.634,.673,.668,.633,.633,.634,.625,.628,.637]
+const seat=[.642,.631,.633,.634,.64,.641,.633,.638,.643,.636,.634,.636,.636,.633,.633,.634,.625,.628,.637]
 export const headBase=(id)=>seat[id]
 
 export function neckline(a,j,spec){

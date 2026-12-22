@@ -25,6 +25,16 @@ export async function loadCast(){
   delete window.payload[name]
  }))
 }
+export function scanned(id){
+ const [at,size]=catalog.index.SSPalm,k=at+size
+ return !!(raw&&raw.length>=k+4&&(raw[k+(id>>3)]&(1<<(id&7))))
+}
+// Heights and 2 mm samples of the actual surface under the hair ribbons.
+export function hairGuide(id){
+ const [at,size]=catalog.index.SSPalm,k=at+size+4,n=320*52
+ if(!scanned(id)||raw.length<k+id*n*2)return null
+ return new Int16Array(raw.buffer,raw.byteOffset+k+(id-1)*n*2,n)
+}
 export function field(name){
  const [start,n,fmt]=catalog.index[name],type=fmt==='<i2'?Int16Array:fmt==='<u2'?Uint16Array:Uint8Array
  return new type(raw.buffer,raw.byteOffset+start,n)

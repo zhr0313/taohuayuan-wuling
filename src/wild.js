@@ -70,6 +70,8 @@ function engine(ctx,bank,at){
     if(echo>.009){let g=ctx.createGain();g.gain.value=echo;p.connect(g).connect(send)}
     voice.start(time)
  }
+ let lastElderBeat=-1
+ const footRandom=rand(14639)
  let prev=null,prevTime=-1,stepPhase=.38,foot=0,oldTick=-1,nextDrop=at+.893
  let nextHen=at+3.279,nextDog=at+6.727,called=-14,firstCrow=true
  let first=true
@@ -140,6 +142,19 @@ function engine(ctx,bank,at){
        sound('drop',t,flood?R(.056,.101):R(.091,.133),flood?R(1.11,1.72):R(1.14,1.94),R(-.78,.78),flood?.164:.556,4507)
        nextDrop=t+(flood?R(1.3,3.09):R(1.85,4.72))
     }else if(!drop)nextDrop=t+.816
+    const beat=view.elderStep
+    if(beat&&beat.t!==lastElderBeat&&!afloat){
+       lastElderBeat=beat.t
+       const {x:u,z,force,side}=beat
+       const range=Math.hypot(u-x,z+d)
+       const weight=(.58+.42*force)*(1-S(2.04,8.12,range))
+       if(weight>.004){
+          const room=-z>60.97,az=panAt(view,u,z)
+          const sample=room?'deck'+Math.floor(footRandom(0,3)):'grit'+Math.floor(footRandom(0,4))
+          const pitch=(side<0?.904:.973)*footRandom(.964,1.073)
+          sound(sample,t,weight*(room?.116:.154),pitch,az,room?.326:.064,room?3612:4426)
+       }
+    }
     if(prev&&!afloat&&!prev.afloat){
        const walked=Math.hypot(x-prev.x,d-prev.d),elapsed=Math.max(.01,t-prevTime)
        if(walked<.121+min(.708,elapsed*6.096)){
